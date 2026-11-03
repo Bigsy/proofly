@@ -1,6 +1,6 @@
-// options/options.js — thin wiring entry for the custom-dictionary options
-// page. All behaviour lives in ui/dictionary-page.js (deps-injected, like
-// ui/library.js); this just binds the real DOM and the real store.
+// options/options.js: thin wiring entry for the tabbed options page. All
+// behaviour lives in the ui/*-page.js modules (deps-injected, like
+// ui/library.js); this just binds the real DOM and the real stores.
 
 import {
   addWords, clearDictionary, loadDictionary, loadDictionarySettings, onDictionaryChanged,
@@ -34,11 +34,17 @@ import { validateWeirpack } from "../lib/weirpack-validator.js";
 import { initWeirpackPage } from "../ui/weirpack-page.js";
 
 import { initHarperRulesPage } from "../ui/harper-rules-page.js";
+import { initSettingsTabs } from "../ui/settings-tabs.js";
 import {
   loadProofingSettings, onProofingSettingsChanged, saveProofingSettings,
 } from "../lib/proofing-settings-store.js";
 
 const $ = (id) => document.getElementById(id);
+
+const tabs = initSettingsTabs({ tablist: $("settingsTabs") });
+// A sync problem shows a dot on the Sync & backup tab from any other tab.
+new MutationObserver(() => tabs.setAttention("sync", !$("syncDiagnostic").hidden))
+  .observe($("syncDiagnostic"), { attributes: true, attributeFilter: ["hidden"] });
 
 initDictionaryPage({
   els: {
@@ -153,7 +159,8 @@ initSyncPage({
 
 initHarperRulesPage({
   els: {
-    search: $("ruleSearch"), customOnly: $("ruleCustomOnly"), list: $("ruleList"),
+    search: $("ruleSearch"), nav: $("ruleNav"), list: $("ruleList"),
+    head: $("ruleHead"), title: $("ruleTitle"), description: $("ruleDescription"),
     count: $("ruleCount"), reset: $("ruleReset"), status: $("ruleStatus"), retry: $("ruleRetry"),
   },
   store: { loadProofingSettings, onProofingSettingsChanged, saveProofingSettings },

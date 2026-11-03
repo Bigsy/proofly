@@ -57,7 +57,9 @@ function showUndo(root, label, undo) {
 export function buildRuleMenu(c, onDisableRule) {
   if (!onDisableRule || typeof c.rule !== "string" || !c.rule
     || c.rule === "SpellCheck" || c.types?.includes("spelling")) return null;
-  const label = c.rule.replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+  // Same wording as lib/harper-rules.js ruleLabel; kept inline because this
+  // module is injected into pages and stays import-free.
+  const label = c.rule.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z])([A-Z][a-z])/g, "$1 $2");
   const menu = document.createElement("div");
   menu.className = "rule-menu";
   const trigger = document.createElement("button");

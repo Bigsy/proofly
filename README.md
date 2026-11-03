@@ -70,9 +70,14 @@ is enabled.
   friendly category badges, explanations, and per-item **Apply**; advice cards
   contain context and an explanation but no fake replacement or Apply action.
   **Apply all corrections** is disabled when the result contains advice only.
-- **Proofreading rules** — Settings has a searchable, grouped list of Harper
-  checks. Choose On, Off, or Default for each rule; filter to your changes or
-  reset them all. Choices sync through Chrome and apply to notes and enabled
+- **Proofreading rules** — Settings has a searchable list of Harper checks,
+  browsed by category, with a switch for each rule. **Opt-in checks** collects
+  the rules Harper ships switched off, and **Your changes** lists the rules
+  you've moved away from the default; reset one rule or all of them.
+  Harper's either/or rules (Oxford comma, pled/pleaded, snuck/sneaked,
+  vicious circle/cycle) appear as one choice, since Harper gives
+  contradictory suggestions when more than one is on.
+  Choices sync through Chrome and apply to notes and enabled
   websites. `AvoidCurses` is off by default, so swearing is not censored.
   Non-spelling suggestions offer **Turn off “Rule name”** in the **⋯** menu.
   A brief confirmation offers **Undo**; rules can also be re-enabled in Settings.

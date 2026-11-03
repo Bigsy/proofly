@@ -3,235 +3,276 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Proofly — Settings</title>
+    <title>Proofly Settings</title>
     <link rel="stylesheet" href="options.css" />
   </head>
   <body>
     <header class="topbar">
-      <h1>Proof<span>ly</span></h1>
-      <p class="topbar__sub">Settings</p>
+      <div class="topbar__inner">
+        <div class="brand">
+          <h1>Proof<span>ly</span></h1>
+          <p class="topbar__sub">Settings</p>
+        </div>
+        <div id="settingsTabs" class="tabs" role="tablist" aria-label="Settings sections">
+          <button id="tab-rules" class="tab" type="button" role="tab" data-tab="rules"
+            aria-controls="panel-rules" aria-selected="true">Proofreading</button>
+          <button id="tab-dictionary" class="tab" type="button" role="tab" data-tab="dictionary"
+            aria-controls="panel-dictionary" aria-selected="false" tabindex="-1">Dictionary</button>
+          <button id="tab-weirpacks" class="tab" type="button" role="tab" data-tab="weirpacks"
+            aria-controls="panel-weirpacks" aria-selected="false" tabindex="-1">Weirpacks</button>
+          <button id="tab-sync" class="tab" type="button" role="tab" data-tab="sync"
+            aria-controls="panel-sync" aria-selected="false" tabindex="-1">Sync &amp; backup</button>
+        </div>
+      </div>
     </header>
 
     <main>
-      <section class="section" id="proofreading-rules">
-        <div class="section-head">
-          <h2>Proofreading rules</h2>
-          <p class="muted">Choose what Harper checks in notes and enabled websites. Offensive-language suggestions are off by default.</p>
-        </div>
-        <div class="card">
-          <label class="field">
-            <span>Search rules</span>
-            <input id="ruleSearch" type="search" placeholder="Try curses, spelling, or punctuation…" />
-          </label>
-          <div class="bulk-row">
-            <label><input id="ruleCustomOnly" type="checkbox" /> Only my changes</label>
-            <button id="ruleReset" class="btn push-right" type="button" disabled>Reset all rules</button>
-          </div>
-          <p id="ruleStatus" class="muted" role="status"></p>
+      <!-- ================= Proofreading rules ================= -->
+      <section id="panel-rules" class="panel" role="tabpanel" aria-labelledby="tab-rules">
+        <div class="rules-toolbar">
+          <input id="ruleSearch" type="search" placeholder="Search rules…" aria-label="Search rules" />
+          <p id="ruleStatus" class="muted rules-toolbar__status" role="status"></p>
           <button id="ruleRetry" class="btn" type="button" hidden>Retry</button>
-          <p id="ruleCount" class="muted" aria-live="polite"></p>
-          <div id="ruleList" class="rule-list"></div>
+          <button id="ruleReset" class="btn" type="button" disabled>Reset all rules</button>
         </div>
-      </section>
-      <section class="section">
-        <div class="section-head">
-          <h2>Sync between computers</h2>
-          <p class="muted">Optional GitHub sync for the notes library and larger Weirpacks. Without this, notes stay on this device.</p>
-        </div>
-        <div class="card sync-card">
-          <!-- Setup-only UI; sync-page.js hides this block once connected. -->
-          <div id="syncSetup">
-            <p class="setup-links muted">
-              First time?
-              <a id="createRepoLink" target="_blank" rel="noreferrer">Create the repo</a>,
-              then <a id="createTokenLink" target="_blank" rel="noreferrer">create a token</a>
-              and paste it below.
-            </p>
-            <label class="field">
-              <span>Fine-grained GitHub token</span>
-              <input id="syncToken" type="password" autocomplete="off" placeholder="Paste token…" />
-            </label>
-            <label id="syncRepoWrap" class="field" hidden>
-              <span>Repository</span>
-              <select id="syncRepo"></select>
-            </label>
-            <p class="privacy-note">
-              The token is stored in Chrome sync storage so your signed-in Chromes can reuse it.
-              Proofly sends it only to GitHub for the repository you choose. Weirpacks are included
-              only if you enable their separate toggle below.
-            </p>
-            <details class="manual-setup">
-              <summary>Manual setup</summary>
-              <ol>
-                <li>Create a private GitHub repository, for example <code>proofly-notes</code>.</li>
-                <li>Create a fine-grained personal access token for only that repository.</li>
-                <li>Give it <strong>Contents: read/write</strong>, generate it, then paste it above.</li>
-              </ol>
-            </details>
-          </div>
-          <p id="syncConnected" class="sync-connected" hidden></p>
-          <div class="bulk-row">
-            <button id="syncNowBtn" class="btn btn--primary" type="button" disabled>Sync now</button>
-            <span id="syncStatus" class="muted" role="status"></span>
-            <button id="disconnectSyncBtn" class="btn btn--danger push-right" type="button" disabled>Disconnect</button>
-          </div>
-          <div id="syncDiagnostic" class="sync-diagnostic" role="alert" hidden>
-            <p id="syncDiagnosticMessage" class="sync-diagnostic__message"></p>
-            <div class="sync-diagnostic__actions">
-              <button id="resolveSyncBtn" class="btn" type="button" hidden>Resolve conflict…</button>
-            </div>
-            <details id="syncTechnicalDetails" class="sync-technical">
-              <summary>Technical details</summary>
-              <code id="syncTechnicalText"></code>
-            </details>
-          </div>
-          <button id="downloadSyncBackupBtn" class="btn sync-backup" type="button" hidden>Download last recovery backup</button>
-
-          <section id="syncRecovery" class="sync-recovery" aria-labelledby="syncRecoveryTitle" hidden>
-            <div class="sync-recovery__head">
+        <div class="rules">
+          <nav id="ruleNav" class="rule-nav" aria-label="Rule categories"></nav>
+          <div class="rules__main">
+            <div id="ruleHead" class="rule-head">
               <div>
-                <h3 id="syncRecoveryTitle">Resolve sync conflict</h3>
-                <p id="syncRecoverySummary" class="muted"></p>
+                <h2 id="ruleTitle"></h2>
+                <p id="ruleDescription" class="muted"></p>
               </div>
-              <button id="closeSyncRecoveryBtn" class="sync-recovery__close" type="button" aria-label="Close recovery">×</button>
+              <p id="ruleCount" class="rule-head__count muted" aria-live="polite"></p>
             </div>
+            <div id="ruleList" class="rule-list"></div>
+          </div>
+        </div>
+      </section>
 
-            <div id="syncRecoveryChoices" class="sync-recovery__choices">
-              <button id="repairSyncBtn" class="recovery-choice recovery-choice--recommended" type="button">
-                <strong>Repair and keep both</strong>
-                <span>Safest — merge both libraries and preserve conflicting versions as separate notes.</span>
-              </button>
-              <button id="useGitHubSyncBtn" class="recovery-choice" type="button">
-                <strong>Use GitHub notes on this device</strong>
-                <span>Replace this device's library with the current GitHub library.</span>
-              </button>
-              <button id="useLocalSyncBtn" class="recovery-choice" type="button">
-                <strong>Replace GitHub with this device</strong>
-                <span>Make this device's library authoritative for every synced computer.</span>
-              </button>
+      <!-- ================= Dictionary ================= -->
+      <section id="panel-dictionary" class="panel" role="tabpanel" aria-labelledby="tab-dictionary" hidden>
+        <div class="setting">
+          <div class="setting__intro">
+            <h2>Add words</h2>
+            <p class="muted">
+              Names, jargon and product terms Proofly should stop flagging.
+              A lowercase entry matches any capitalization; an entry with
+              capitals must match exactly.
+            </p>
+          </div>
+          <div class="card">
+            <textarea id="bulkInput" rows="4" aria-label="Words to add"
+              placeholder="One word per line (spaces work too, e.g. Acme)"></textarea>
+            <div class="bulk-row">
+              <button id="bulkBtn" class="btn btn--primary">Add all</button>
+              <span id="bulkReport" class="muted" role="status"></span>
             </div>
+          </div>
+        </div>
 
-            <div id="syncRecoveryConfirm" class="sync-recovery__confirm" hidden>
-              <p id="syncRecoveryWarning"></p>
-              <p class="muted">A downloadable recovery backup is saved on this device first.</p>
-              <div class="bulk-row">
-                <button id="cancelSyncRecoveryBtn" class="btn" type="button">Cancel</button>
-                <button id="confirmSyncRecoveryBtn" class="btn btn--confirm" type="button">Confirm replacement</button>
+        <div class="setting">
+          <div class="setting__intro">
+            <h2>Your words</h2>
+            <p class="muted">
+              Import a text file with one word per line; valid new words are
+              added to the list. Export saves the same format.
+            </p>
+          </div>
+          <div class="card">
+            <input id="dictImportFile" type="file" accept=".txt,text/plain" hidden />
+            <div class="list-head">
+              <input id="dictSearch" type="search" placeholder="Search words…" aria-label="Search words" />
+            </div>
+            <p id="dictEmpty" class="placeholder" hidden></p>
+            <ul id="wordList" class="word-list"></ul>
+            <div class="list-foot">
+              <span id="quotaMeter" class="muted"></span>
+              <div class="list-actions">
+                <button id="importDictBtn" class="btn" type="button">Import…</button>
+                <button id="exportDictBtn" class="btn" type="button">Export</button>
+                <!-- Two-step inline confirm (the library's delete pattern). -->
+                <button id="clearBtn" class="btn btn--danger" type="button">Clear all</button>
               </div>
             </div>
-          </section>
-        </div>
-      </section>
-
-      <section class="section">
-        <div class="section-head">
-          <h2>Documents</h2>
-          <p class="muted">
-            Back up every note in the side panel's Docs library as one JSON file,
-            or restore from one. Import adds notes you don't have and updates
-            existing notes only when the file's copy is newer — it never deletes.
-          </p>
-        </div>
-        <div class="card">
-          <input id="docsImportFile" type="file" accept=".json,application/json" hidden />
-          <div class="bulk-row bulk-row--topless">
-            <span id="docsCount" class="muted"></span>
-            <div class="list-actions push-right">
-              <button id="importDocsBtn" class="btn" type="button">Import…</button>
-              <button id="exportDocsBtn" class="btn btn--primary" type="button">Export all</button>
-            </div>
+            <p id="dictTransferStatus" class="muted transfer-status" role="status"></p>
           </div>
-          <p id="docsTransferStatus" class="muted transfer-status" role="status"></p>
         </div>
-      </section>
 
-      <section class="section">
-        <div class="section-head">
-          <h2>Harper Weirpacks</h2>
-          <p class="muted">
-            Add custom Harper dictionaries and rules. Small packs can use
-            Chrome sync; larger packs can use your connected GitHub repository.
-            You can make your own Weirpacks with
-            <a href="https://weirsmith.bigsy.uk/" target="_blank" rel="noreferrer">Weirsmith</a>.
-          </p>
-        </div>
-        <div class="card">
-          <label id="weirpackSyncWrap" class="toggle-setting weirpack-sync-setting" for="weirpackSyncEnabled" hidden>
-            <span class="toggle-setting__copy">
-              <strong>Sync Weirpacks with GitHub</strong>
-              <span id="weirpackSyncStatus" class="muted">
-                Supports larger packs and keeps a local working copy on this browser.
+        <div class="setting">
+          <div class="setting__intro">
+            <h2>Chrome sync</h2>
+            <p class="muted">Share saved words with your other signed-in Chromes.</p>
+          </div>
+          <div class="card">
+            <label class="toggle-setting" for="dictSyncEnabled">
+              <span class="toggle-setting__copy">
+                <strong>Sync saved words with Chrome</strong>
+                <span id="dictSyncStatus" class="muted">
+                  On by default — uses Chrome sync automatically when browser sync is enabled.
+                </span>
               </span>
-            </span>
-            <input id="weirpackSyncEnabled" type="checkbox" role="switch" />
-          </label>
-          <input id="weirpackFile" type="file" accept=".weirpack,application/zip" hidden />
-          <div class="bulk-row bulk-row--topless">
-            <button id="importWeirpackBtn" class="btn btn--primary" type="button">
-              Import Weirpack…
-            </button>
-            <span id="weirpackStatus" class="muted" role="status"></span>
+              <input id="dictSyncEnabled" type="checkbox" role="switch" checked />
+            </label>
           </div>
-          <p id="weirpackEmpty" class="placeholder weirpack-empty">
-            No Weirpacks installed.
-          </p>
-          <ul id="weirpackList" class="weirpack-list"></ul>
         </div>
       </section>
 
-      <section class="section">
-        <div class="section-head">
-          <h2>Dictionary</h2>
-          <p class="muted">
-            Words Proofly should stop flagging — names, jargon, product terms.
-            A lowercase entry matches any capitalization; an entry with
-            capitals must match exactly.
-          </p>
-        </div>
-
-        <div class="card">
-          <label class="toggle-setting" for="dictSyncEnabled">
-            <span class="toggle-setting__copy">
-              <strong>Sync saved words with Chrome</strong>
-              <span id="dictSyncStatus" class="muted">
-                On by default — uses Chrome sync automatically when browser sync is enabled.
+      <!-- ================= Weirpacks ================= -->
+      <section id="panel-weirpacks" class="panel" role="tabpanel" aria-labelledby="tab-weirpacks" hidden>
+        <div class="setting">
+          <div class="setting__intro">
+            <h2>Harper Weirpacks</h2>
+            <p class="muted">
+              Add custom Harper dictionaries and rules. Small packs can use
+              Chrome sync; larger packs can use your connected GitHub repository.
+            </p>
+            <p class="muted">
+              Make your own with
+              <a href="https://weirsmith.bigsy.uk/" target="_blank" rel="noreferrer">Weirsmith</a>.
+            </p>
+          </div>
+          <div class="card">
+            <label id="weirpackSyncWrap" class="toggle-setting weirpack-sync-setting" for="weirpackSyncEnabled" hidden>
+              <span class="toggle-setting__copy">
+                <strong>Sync Weirpacks with GitHub</strong>
+                <span id="weirpackSyncStatus" class="muted">
+                  Supports larger packs and keeps a local working copy on this browser.
+                </span>
               </span>
-            </span>
-            <input id="dictSyncEnabled" type="checkbox" role="switch" checked />
-          </label>
-        </div>
-
-        <div class="card">
-          <h3>Add words</h3>
-          <textarea id="bulkInput" rows="4"
-            placeholder="One word per line (spaces work too, e.g. Acme)"></textarea>
-          <div class="bulk-row">
-            <button id="bulkBtn" class="btn btn--primary">Add all</button>
-            <span id="bulkReport" class="muted" role="status"></span>
-          </div>
-        </div>
-
-        <div class="card">
-          <input id="dictImportFile" type="file" accept=".txt,text/plain" hidden />
-          <div class="list-head">
-            <h3>Words</h3>
-            <input id="dictSearch" type="search" placeholder="Search words…" />
-          </div>
-          <p id="dictEmpty" class="placeholder" hidden></p>
-          <ul id="wordList" class="word-list"></ul>
-          <div class="list-foot">
-            <span id="quotaMeter" class="muted"></span>
-            <div class="list-actions">
-              <button id="importDictBtn" class="btn" type="button">Import…</button>
-              <button id="exportDictBtn" class="btn" type="button">Export</button>
-              <!-- Two-step inline confirm (the library's delete pattern). -->
-              <button id="clearBtn" class="btn btn--danger" type="button">Clear all</button>
+              <input id="weirpackSyncEnabled" type="checkbox" role="switch" />
+            </label>
+            <input id="weirpackFile" type="file" accept=".weirpack,application/zip" hidden />
+            <div class="bulk-row bulk-row--topless">
+              <button id="importWeirpackBtn" class="btn btn--primary" type="button">
+                Import Weirpack…
+              </button>
+              <span id="weirpackStatus" class="muted" role="status"></span>
             </div>
+            <p id="weirpackEmpty" class="placeholder weirpack-empty">
+              No Weirpacks installed.
+            </p>
+            <ul id="weirpackList" class="weirpack-list"></ul>
           </div>
-          <p class="muted transfer-hint">
-            Text files use one word per line. Import adds valid new words to the existing list.
-          </p>
-          <p id="dictTransferStatus" class="muted transfer-status" role="status"></p>
+        </div>
+      </section>
+
+      <!-- ================= Sync & backup ================= -->
+      <section id="panel-sync" class="panel" role="tabpanel" aria-labelledby="tab-sync" hidden>
+        <div class="setting">
+          <div class="setting__intro">
+            <h2>Sync between computers</h2>
+            <p class="muted">
+              Optional GitHub sync for the notes library and larger Weirpacks.
+              Without it, notes stay on this device.
+            </p>
+          </div>
+          <div class="card sync-card">
+            <!-- Setup-only UI; sync-page.js hides this block once connected. -->
+            <div id="syncSetup">
+              <p class="setup-links muted">
+                First time?
+                <a id="createRepoLink" target="_blank" rel="noreferrer">Create the repo</a>,
+                then <a id="createTokenLink" target="_blank" rel="noreferrer">create a token</a>
+                and paste it below.
+              </p>
+              <label class="field">
+                <span>Fine-grained GitHub token</span>
+                <input id="syncToken" type="password" autocomplete="off" placeholder="Paste token…" />
+              </label>
+              <label id="syncRepoWrap" class="field" hidden>
+                <span>Repository</span>
+                <select id="syncRepo"></select>
+              </label>
+              <p class="privacy-note">
+                The token is stored in Chrome sync storage so your signed-in Chromes can reuse it.
+                Proofly sends it only to GitHub for the repository you choose. Weirpacks are included
+                only if you turn on their separate toggle in the <a href="#weirpacks">Weirpacks</a> tab.
+              </p>
+              <details class="manual-setup">
+                <summary>Manual setup</summary>
+                <ol>
+                  <li>Create a private GitHub repository, for example <code>proofly-notes</code>.</li>
+                  <li>Create a fine-grained personal access token for only that repository.</li>
+                  <li>Give it <strong>Contents: read/write</strong>, generate it, then paste it above.</li>
+                </ol>
+              </details>
+            </div>
+            <p id="syncConnected" class="sync-connected" hidden></p>
+            <div class="bulk-row">
+              <button id="syncNowBtn" class="btn btn--primary" type="button" disabled>Sync now</button>
+              <span id="syncStatus" class="muted" role="status"></span>
+              <button id="disconnectSyncBtn" class="btn btn--danger push-right" type="button" disabled>Disconnect</button>
+            </div>
+            <div id="syncDiagnostic" class="sync-diagnostic" role="alert" hidden>
+              <p id="syncDiagnosticMessage" class="sync-diagnostic__message"></p>
+              <div class="sync-diagnostic__actions">
+                <button id="resolveSyncBtn" class="btn" type="button" hidden>Resolve conflict…</button>
+              </div>
+              <details id="syncTechnicalDetails" class="sync-technical">
+                <summary>Technical details</summary>
+                <code id="syncTechnicalText"></code>
+              </details>
+            </div>
+            <button id="downloadSyncBackupBtn" class="btn sync-backup" type="button" hidden>Download last recovery backup</button>
+
+            <section id="syncRecovery" class="sync-recovery" aria-labelledby="syncRecoveryTitle" hidden>
+              <div class="sync-recovery__head">
+                <div>
+                  <h3 id="syncRecoveryTitle">Resolve sync conflict</h3>
+                  <p id="syncRecoverySummary" class="muted"></p>
+                </div>
+                <button id="closeSyncRecoveryBtn" class="sync-recovery__close" type="button" aria-label="Close recovery">×</button>
+              </div>
+
+              <div id="syncRecoveryChoices" class="sync-recovery__choices">
+                <button id="repairSyncBtn" class="recovery-choice recovery-choice--recommended" type="button">
+                  <strong>Repair and keep both</strong>
+                  <span>Safest — merge both libraries and preserve conflicting versions as separate notes.</span>
+                </button>
+                <button id="useGitHubSyncBtn" class="recovery-choice" type="button">
+                  <strong>Use GitHub notes on this device</strong>
+                  <span>Replace this device's library with the current GitHub library.</span>
+                </button>
+                <button id="useLocalSyncBtn" class="recovery-choice" type="button">
+                  <strong>Replace GitHub with this device</strong>
+                  <span>Make this device's library authoritative for every synced computer.</span>
+                </button>
+              </div>
+
+              <div id="syncRecoveryConfirm" class="sync-recovery__confirm" hidden>
+                <p id="syncRecoveryWarning"></p>
+                <p class="muted">A downloadable recovery backup is saved on this device first.</p>
+                <div class="bulk-row">
+                  <button id="cancelSyncRecoveryBtn" class="btn" type="button">Cancel</button>
+                  <button id="confirmSyncRecoveryBtn" class="btn btn--confirm" type="button">Confirm replacement</button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <div class="setting">
+          <div class="setting__intro">
+            <h2>Back up notes</h2>
+            <p class="muted">
+              Save every note in the side panel's Docs library as one JSON
+              file, or restore from one. Import adds notes you don't have and
+              updates existing notes only when the file's copy is newer; it
+              never deletes.
+            </p>
+          </div>
+          <div class="card">
+            <input id="docsImportFile" type="file" accept=".json,application/json" hidden />
+            <div class="bulk-row bulk-row--topless">
+              <span id="docsCount" class="muted"></span>
+              <div class="list-actions push-right">
+                <button id="importDocsBtn" class="btn" type="button">Import…</button>
+                <button id="exportDocsBtn" class="btn btn--primary" type="button">Export all</button>
+              </div>
+            </div>
+            <p id="docsTransferStatus" class="muted transfer-status" role="status"></p>
+          </div>
         </div>
       </section>
     </main>
