@@ -1,6 +1,6 @@
 # Harper rollout verification
 
-Pinned engine: Harper 3.0.0. Last updated: 2026-10-27.
+Pinned engine: Harper 3.2.0. Last updated: 2026-11-19.
 
 ## Automated release gates
 
@@ -237,3 +237,25 @@ Completed on Chrome Beta 151.0.7922.19 using the dedicated profile:
   checks passed. Runtime: 19.70 MiB installed, 8.09 MiB compressed, 490 ms cold
   setup, and 24 ms warm 4,000-character lint, all within the existing budgets.
 - `make check-harper-update` confirms 3.0.0 matches npm's live latest tag.
+
+## Harper 3.2.0 upgrade — 2026-11-19
+
+- Reviewed the [3.1.0 release](https://github.com/Automattic/harper/releases/tag/v3.1.0)
+  and [3.2.0 release](https://github.com/Automattic/harper/releases/tag/v3.2.0).
+  The 3.2.0 JavaScript API declarations match 3.0.0 byte for byte.
+- Updated the exact npm pin, vendored JavaScript and WASM, hashes, and version
+  notices. `make check-harper-update` confirmed the pin matches npm's latest tag.
+- The Unicode corpus still reports the same UTF-16 offsets. Harper now
+  suggests `LAN` instead of `lab` for the mis-tokenized `lan` in decomposed
+  `élan`. The test records the new suggestion alongside the historical corpus.
+- All 756 unit tests and 25 browser tests passed. Lint, vendor hash verification,
+  and archive integrity and contents checks passed. The runtime measured
+  19.90 MiB installed, 8.13 MiB compressed, 535 ms cold setup, and 35 ms for
+  a warm 4,000-code-unit lint, within the existing budgets.
+- An isolated Chrome Beta session driven by the Chrome DevTools CLI displayed
+  and applied the new `BeAgree`, `LittleToNo`, and `WereWhere` suggestions.
+  Settings showed the three rules enabled by default and the new Word
+  Confusions group with 38 rules.
+- Proofly 0.1.20 also includes the upstream Settings redesign. All 770 unit
+  tests and 25 browser tests passed. The Chrome DevTools CLI confirmed
+  that the Word Confusions category still shows 38 rules.
