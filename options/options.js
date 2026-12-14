@@ -15,7 +15,8 @@ import {
   clearSyncDiagnostic, loadSyncDiagnostic, recordSyncError,
 } from "../lib/sync-diagnostics.js";
 import {
-  clearSyncSettings, loadSyncSettings, onSyncSettingsChanged, saveSyncSettings,
+  clearSyncSettings, loadSyncSettings, onSyncSettingsChanged, publicApprovalFor,
+  revokePublicSync, saveSyncSettings, validateSyncRepo,
 } from "../lib/sync-settings.js";
 import { initDictionaryPage } from "../ui/dictionary-page.js";
 import { initDocumentsPage } from "../ui/documents-page.js";
@@ -121,6 +122,14 @@ initSyncPage({
     token: $("syncToken"),
     repoWrap: $("syncRepoWrap"),
     repoSelect: $("syncRepo"),
+    publicWarning: $("publicSyncWarning"),
+    publicTarget: $("publicSyncTarget"),
+    publicName: $("publicSyncName"),
+    publicInput: $("publicSyncInput"),
+    cancelPublic: $("cancelPublicSync"),
+    confirmPublic: $("confirmPublicSync"),
+    publicActive: $("publicSyncActive"),
+    revokePublic: $("revokePublicSync"),
     connected: $("syncConnected"),
     syncNow: $("syncNowBtn"),
     disconnect: $("disconnectSyncBtn"),
@@ -147,6 +156,9 @@ initSyncPage({
     saveSyncSettings,
     clearSyncSettings,
     onSyncSettingsChanged,
+    publicApprovalFor,
+    revokePublicSync,
+    validateSyncRepo,
   },
   discoverRepos: (token) => discoverTokenRepos(token),
   makeClient: (settings) => new GitHubContentClient(settings),

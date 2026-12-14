@@ -25,6 +25,7 @@ describe("side-panel notes sync", () => {
     };
     vi.stubGlobal("fetch", vi.fn(async (url) => {
       const u = String(url);
+      if (u === "https://api.github.com/repos/me/proofly-notes") return jsonResponse({ private: true });
       if (u.includes("/contents/index.json")) {
         return jsonResponse({
           type: "file",

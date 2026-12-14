@@ -29,6 +29,7 @@ async function pack(bytes, overrides = {}) {
 
 function emptyClient() {
   return {
+    validate: vi.fn(async () => ({ repo: { private: true } })),
     getFile: vi.fn(async () => null),
     getFileBytes: vi.fn(async () => null),
     putFile: vi.fn(async () => ({ sha: "index-sha" })),

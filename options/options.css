@@ -270,6 +270,20 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 }
 .sync-connected--attention::before { background: var(--warn); }
 
+.public-sync {
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--error) 60%, var(--border));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--error) 7%, var(--panel));
+  overflow-wrap: anywhere;
+}
+.public-sync h3 { margin: 0; font-size: 15px; }
+.public-sync p { margin: 6px 0 10px; }
+.public-sync .field span { color: var(--text); font-size: 13px; }
+.public-sync .field input { min-width: 0; }
+.public-sync .btn--confirm { background: #b91c1c; }
+
 .sync-recovery {
   margin-top: 12px;
   padding: 13px;

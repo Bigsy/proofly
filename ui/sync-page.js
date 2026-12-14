@@ -6,7 +6,7 @@ export const CREATE_REPO_URL =
 
 export const CREATE_TOKEN_URL =
   "https://github.com/settings/personal-access-tokens/new?name=Proofly+notes+sync" +
-  "&description=Lets+Proofly+read+and+write+your+notes+repo&contents=write&expires_in=none";
+  "&description=Lets+Proofly+read+and+write+your+notes+repo&contents=write";
 
 function repoValue(repo) {
   return repo?.full_name || (repo?.owner?.login && repo?.name ? `${repo.owner.login}/${repo.name}` : "");
@@ -59,6 +59,7 @@ export function initSyncPage({
   let recoveryPreview = null;
   let pendingRecovery = null;
   let recoveryBackup = null;
+  let pendingPublic = null;
 
   function setStatus(text, kind = "muted") {
     els.status.textContent = text;
@@ -115,17 +116,56 @@ export function initSyncPage({
   function setBusy(busy) {
     els.token.disabled = busy;
     els.repoSelect.disabled = busy;
-    els.syncNow.disabled = busy || !settings;
+    els.syncNow.disabled = busy || !settings || !!pendingPublic;
     els.disconnect.disabled = busy || !settings;
     for (const el of [
       els.resolve, els.repair, els.useGitHub, els.useLocal,
       els.cancelRecovery, els.confirmRecovery, els.closeRecovery,
+      els.revokePublic, els.publicInput, els.cancelPublic,
     ]) {
       if (el) el.disabled = busy;
+    }
+    if (els.confirmPublic) els.confirmPublic.disabled = busy || !publicNameMatches();
+  }
+
+  function publicNameMatches() {
+    return !!pendingPublic && els.publicInput.value.trim() === pendingPublic.repo.fullName;
+  }
+
+  function closePublicWarning() {
+    pendingPublic = null;
+    if (!els.publicWarning) return;
+    els.publicWarning.hidden = true;
+    els.publicInput.value = "";
+    els.confirmPublic.disabled = true;
+    els.syncNow.disabled = !settings;
+  }
+
+  function showPublicWarning(candidate, repo) {
+    closeRecovery();
+    pendingPublic = { candidate, repo };
+    els.publicTarget.textContent = `${repo.fullName} (${repo.branch})`;
+    els.publicName.textContent = repo.fullName;
+    els.publicInput.value = "";
+    els.publicWarning.hidden = false;
+    els.publicActive.hidden = true;
+    setStatus("Public sync is paused until you confirm.", "warning");
+  }
+
+  async function refreshPublicAccess() {
+    if (!els.publicActive) return;
+    const current = settings;
+    try {
+      const approval = await settingsStore.publicApprovalFor(current);
+      if (current === settings) els.publicActive.hidden = !approval || !!pendingPublic;
+    } catch {
+      setStatus("Could not check public sync approval on this device.", "error");
     }
   }
 
   function renderSettings() {
+    closePublicWarning();
+    void refreshPublicAccess();
     els.token.value = settings?.token ? "••••••••••••••••" : "";
     els.repoSelect.textContent = "";
     els.repoWrap.hidden = true;
@@ -236,6 +276,11 @@ export function initSyncPage({
 
   function renderRepoChoices() {
     els.repoSelect.textContent = "";
+    if (repos.length > 1) {
+      const placeholder = new Option("Choose a repository…", "");
+      placeholder.disabled = true;
+      els.repoSelect.appendChild(placeholder);
+    }
     for (const repo of repos) {
       const full = repoValue(repo);
       if (!full) continue;
@@ -244,24 +289,38 @@ export function initSyncPage({
       opt.textContent = repo.private === false ? `${full} (public)` : full;
       els.repoSelect.appendChild(opt);
     }
+    if (repos.length > 1) els.repoSelect.value = "";
     els.repoWrap.hidden = repos.length <= 1;
   }
 
-  async function connectTo(fullName) {
+  function connectTo(fullName) {
     const parts = splitFullName(fullName);
     if (!parts) return setStatus("Choose a repository.", "error");
+    return connect({ ...parts, branch: "main", token });
+  }
+
+  async function connect(candidate, confirmation = null) {
+    let current = settings;
+    closePublicWarning();
     setBusy(true);
     try {
-      const candidate = { ...parts, branch: "main", token };
       const client = makeClient(candidate);
-      const validated = await client.validate();
-      settings = await settingsStore.saveSyncSettings(candidate);
+      const validated = await settingsStore.validateSyncRepo(client, candidate, confirmation);
+      if (current !== settings) return;
+      settings = await settingsStore.saveSyncSettings(candidate, validated.publicRepo);
+      current = settings;
       renderSettings();
       const result = await runSync({ settings, client });
       await noteSuccess();
       const extra = expiryText(validated.expiration);
       setStatus(result?.skipped ? "Sync is configured." : `Connected and synced. ${extra}`.trim(), "ok");
     } catch (e) {
+      if (current !== settings) return;
+      if (e.publicRepo) {
+        showPublicWarning(settings ?? candidate, e.publicRepo);
+        return;
+      }
+      if (!settings && repos.length > 1) els.repoSelect.value = "";
       await noteFailure(e);
       setStatus(settings ? "Connected — sync needs attention" : friendlyError(e), settings ? "warning" : "error");
     } finally {
@@ -298,21 +357,59 @@ export function initSyncPage({
 
   let tokenTimer = null;
   els.token.addEventListener("input", () => {
+    closePublicWarning();
+    els.repoWrap.hidden = true;
+    els.repoSelect.textContent = "";
     clearTimeout(tokenTimer);
     tokenTimer = setTimeout(() => validateToken(els.token.value), 250);
   });
 
   els.repoSelect.addEventListener("change", () => connectTo(els.repoSelect.value));
 
+  els.publicInput?.addEventListener("input", () => {
+    els.confirmPublic.disabled = !publicNameMatches();
+  });
+  els.confirmPublic?.addEventListener("click", () => {
+    if (publicNameMatches()) connect(pendingPublic.candidate, pendingPublic.repo);
+  });
+  els.cancelPublic?.addEventListener("click", () => {
+    closePublicWarning();
+    if (!settings && repos.length <= 1) {
+      els.token.value = "";
+      token = "";
+    } else if (!settings) {
+      els.repoSelect.value = "";
+    }
+    setStatus("Public sync cancelled.");
+  });
+  els.revokePublic?.addEventListener("click", async () => {
+    setBusy(true);
+    try {
+      await settingsStore.revokePublicSync();
+      els.publicActive.hidden = true;
+      setStatus("Public sync is off on this device. Previous uploads remain on GitHub.");
+    } catch (error) {
+      setStatus(`Could not turn off public sync. ${error.message}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  });
+
   els.syncNow.addEventListener("click", async () => {
     if (!settings) return;
+    const current = settings;
     setBusy(true);
     setStatus("Syncing…");
     try {
-      await runSync({ settings });
+      await runSync({ settings: current });
+      await refreshPublicAccess();
       await noteSuccess();
       setStatus("Synced just now.", "ok");
     } catch (e) {
+      if (e.publicRepo && settings === current) {
+        showPublicWarning(current, e.publicRepo);
+        return;
+      }
       await noteFailure(e);
       setStatus("Connected — sync needs attention", "warning");
     } finally {
@@ -321,7 +418,13 @@ export function initSyncPage({
   });
 
   els.disconnect.addEventListener("click", async () => {
-    await settingsStore.clearSyncSettings();
+    try {
+      await settingsStore.clearSyncSettings();
+    } catch (error) {
+      await refreshPublicAccess();
+      setStatus(`Could not disconnect. ${error.message}`, "error");
+      return;
+    }
     settings = null;
     repos = [];
     token = "";

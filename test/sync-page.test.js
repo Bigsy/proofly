@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { initSyncPage } from "../ui/sync-page.js";
+import { validateSyncRepo } from "../lib/sync-settings.js";
 
 function mount() {
   document.body.innerHTML = `
@@ -65,6 +66,7 @@ function settingsStore(initial = null) {
   let value = initial;
   return {
     loadSyncSettings: vi.fn(async () => value),
+    validateSyncRepo,
     saveSyncSettings: vi.fn(async (next) => { value = next; return next; }),
     clearSyncSettings: vi.fn(async () => { value = null; }),
     onSyncSettingsChanged: vi.fn(),
@@ -76,7 +78,7 @@ describe("initSyncPage", () => {
     vi.useFakeTimers();
     const els = mount();
     const store = settingsStore();
-    const client = { validate: vi.fn(async () => ({ expiration: "" })) };
+    const client = { validate: vi.fn(async () => ({ repo: { private: true }, expiration: "" })) };
     const runSync = vi.fn(async () => ({ ok: true }));
 
     const page = initSyncPage({
@@ -98,7 +100,7 @@ describe("initSyncPage", () => {
       repo: "proofly-notes",
       branch: "main",
       token: "github_pat_test",
-    });
+    }, undefined);
     expect(runSync).toHaveBeenCalledTimes(1);
     expect(els.connected.hidden).toBe(false);
     expect(els.repoWrap.hidden).toBe(true);
@@ -128,7 +130,7 @@ describe("initSyncPage", () => {
     await Promise.resolve();
 
     expect(els.repoWrap.hidden).toBe(false);
-    expect([...els.repoSelect.options].map((o) => o.value)).toEqual(["me/one", "me/two"]);
+    expect([...els.repoSelect.options].map((o) => o.value)).toEqual(["", "me/one", "me/two"]);
     expect(els.status.textContent).toContain("Choose the repo");
   });
 

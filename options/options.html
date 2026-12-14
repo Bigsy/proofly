@@ -174,7 +174,7 @@
                 First time?
                 <a id="createRepoLink" target="_blank" rel="noreferrer">Create the repo</a>,
                 then <a id="createTokenLink" target="_blank" rel="noreferrer">create a token</a>
-                and paste it below.
+                and paste it below. A single private repository connects automatically.
               </p>
               <label class="field">
                 <span>Fine-grained GitHub token</span>
@@ -185,7 +185,7 @@
                 <select id="syncRepo"></select>
               </label>
               <p class="privacy-note">
-                The token is stored in Chrome sync storage so your signed-in Chromes can reuse it.
+                Chrome sync stores the token in plaintext so your signed-in browsers can reuse it.
                 Proofly sends it only to GitHub for the repository you choose. Weirpacks are included
                 only if you turn on their separate toggle in the <a href="#weirpacks">Weirpacks</a> tab.
               </p>
@@ -193,12 +193,32 @@
                 <summary>Manual setup</summary>
                 <ol>
                   <li>Create a private GitHub repository, for example <code>proofly-notes</code>.</li>
-                  <li>Create a fine-grained personal access token for only that repository.</li>
+                  <li>Create a fine-grained personal access token with an expiry date for only that repository.</li>
                   <li>Give it <strong>Contents: read/write</strong>, generate it, then paste it above.</li>
                 </ol>
               </details>
             </div>
             <p id="syncConnected" class="sync-connected" hidden></p>
+            <section id="publicSyncWarning" class="public-sync" aria-labelledby="publicSyncTitle" hidden>
+              <h3 id="publicSyncTitle">This repository is public</h3>
+              <p>Anyone can read <strong>all current and future notes</strong> you sync to
+                <strong id="publicSyncTarget"></strong> and any Weirpacks you sync there.
+                Deleted files may remain in Git history. A private repository is safer.</p>
+              <label class="field">
+                <span>Type <strong id="publicSyncName"></strong> to confirm</span>
+                <input id="publicSyncInput" type="text" autocomplete="off" spellcheck="false" />
+              </label>
+              <div class="bulk-row">
+                <button id="cancelPublicSync" class="btn" type="button">Cancel</button>
+                <button id="confirmPublicSync" class="btn btn--confirm" type="button" disabled>Enable public sync on this device</button>
+              </div>
+            </section>
+            <div id="publicSyncActive" class="public-sync" hidden>
+              <strong>Public sync allowed on this device</strong>
+              <p>Anyone can read notes and synced Weirpacks in a public repository.
+                Turning this off leaves previous uploads on GitHub.</p>
+              <button id="revokePublicSync" class="btn btn--danger" type="button">Turn off public sync</button>
+            </div>
             <div class="bulk-row">
               <button id="syncNowBtn" class="btn btn--primary" type="button" disabled>Sync now</button>
               <span id="syncStatus" class="muted" role="status"></span>

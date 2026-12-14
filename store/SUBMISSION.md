@@ -38,10 +38,9 @@ underlines, and apply the user's selected correction.
 `activeTab`: Lets the toolbar popup identify the current tab and open the side
 panel or request site access in response to the user's click.
 
-`optional_host_permissions` (`*://*/*`): Allows Proofly to request access to the
-specific site the user enables from the toolbar. Access is requested per origin,
-not at install time, and broad grants are ignored by the extension's site-access
-logic.
+`optional_host_permissions` (`*://*/*`) lets users grant access to one site,
+all synced sites, or all sites from the toolbar popup after installation.
+Proofly runs only on sites the user enables, even with a broad grant.
 
 ## Remote Code Declaration
 
@@ -49,7 +48,8 @@ Select: No, this extension does not execute remote code.
 
 Proofly's extension logic, Harper 3.2.0 JavaScript, and Harper's WebAssembly
 runtime are packaged in the extension. Optional GitHub sync
-uses GitHub's Contents API to read and write user note JSON in the repository
+uses GitHub's Contents API to read and write user note JSON and optionally
+Weirpacks in the repository
 the user configures. User-imported Weirpacks are declarative Harper
 dictionary/rule archives validated and interpreted by the packaged runtime;
 they are not JavaScript or WebAssembly. That remote or synced data is not
@@ -69,11 +69,11 @@ network request. Rewriting uses Chrome's built-in on-device Rewriter API only
 after an explicit user action. Proofly does not send either text to Proofly
 servers.
 
-Notes sync is optional and off by default. If the user enables it, Proofly sends
-note JSON and the user-provided fine-grained GitHub token to GitHub only to read
-and write the repository selected by the user. Repository visibility is
-controlled by the user, and a private repository is recommended. Proofly has no
-sync server.
+Notes sync is optional and off by default. Proofly uses the user-provided
+GitHub token to discover repositories, check visibility and sync notes and
+optionally Weirpacks. Proofly recommends a private repo. Public sync pauses
+until the user types the repository name and confirms in each Chrome profile.
+Proofly has no sync server.
 
 ## Suggested Privacy Form Answers
 

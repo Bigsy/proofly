@@ -48,7 +48,7 @@ is enabled.
   Proofly skips the library and opens a blank editor. Notes live on-device in
   `chrome.storage.local` unless you enable optional GitHub sync.
 - **Optional notes sync** — sync the Docs library between computers through a
-  private GitHub repository that you own, using a fine-grained token scoped to
+  GitHub repository you control. Use a private repo and a fine-grained token scoped to
   that one repo with **Contents: read/write**. No OAuth, no extra extension
   host permissions, no Proofly server, and no sync unless you paste a token in
   Settings.
@@ -159,9 +159,9 @@ ordinary websites. It is **off everywhere by default** and enabled one site at
 a time:
 
 1. Click the toolbar icon on the site → **Enable Proofly on this site**.
-2. Chrome shows a one-time permission prompt for that origin (the extension
-   requests no broad host access at install — each site is an
-   `optional_host_permissions` grant).
+2. Chrome prompts for permission if needed. You can also grant access to
+   synced sites together or choose **Allow access to all sites** in the popup.
+   Even with that permission, Proofly runs only on sites you enable.
 3. Type into a `<textarea>`, text `<input>`, or simple `contenteditable`
    textbox and pause (~1 s): errors get wavy underlines. Click an underlined
    word → a fix popup offers a replacement, or an advice popup shows the
@@ -181,10 +181,10 @@ Useful to know:
   another device — click to activate here" until you click once.
 - Only the **focused field in the visible, focused tab** is ever proofread,
   with a single in-flight request — background tabs cost nothing.
-- Scope today: plain `<textarea>`, text `<input>`, and simple
-  `contenteditable` textbox roots. Rich editors with complex document models
-  (CodeMirror, ProseMirror, Notion, Google Docs, …) and cross-origin iframes
-  remain best-effort/out of scope for now.
+- Alongside plain fields and `contenteditable`, Proofly has adapters for
+  ProseMirror, Quill, CKEditor 4 and 5, TinyMCE, Lexical, Slate, Draft.js,
+  Trix and CodeMirror 5 and 6 in prose mode. Support varies by site and
+  editor configuration. Google Docs and cross-origin frames remain best effort.
 
 ## Custom dictionary
 
@@ -260,8 +260,8 @@ scripts.
 ## Sync between computers (optional)
 
 GitHub sync is off by default. When enabled, Proofly stores each note as JSON
-in a private GitHub repository you own; Weirpack sync can then be enabled
-separately:
+in the GitHub repository you choose. Use a **private repository** for personal
+notes. Weirpack sync can then be enabled separately.
 
 ```text
 index.json
@@ -273,14 +273,24 @@ Setup:
 1. Open Proofly Settings and click **Create repo**, or create a private repo
    manually. The prefilled link uses:
    `https://github.com/new?name=proofly-notes&description=Proofly+notes+sync&visibility=private`
-2. Click **Create token**. The prefilled GitHub token page sets the name,
-   description, non-expiring lifetime, and `contents:write` permission:
-   `https://github.com/settings/personal-access-tokens/new?name=Proofly+notes+sync&description=Lets+Proofly+read+and+write+your+notes+repo&contents=write&expires_in=none`
+2. Click **Create token**. Choose an expiry date. The link fills in the name,
+   description and `contents:write` permission.
 3. On GitHub, choose **Only select repositories**, select your notes repo, then
    generate and copy the token.
-4. Paste the token into Proofly Settings. If the token can see exactly one repo,
-   Proofly connects and runs the first sync automatically; if it can see more
-   than one, choose the repo from the dropdown.
+4. Paste the token into **Settings → Sync & backup**. A single private repo
+   connects and syncs automatically. If several repos appear, choose one.
+
+**Public repositories** expose all synced notes and any synced Weirpacks to
+anyone. Deleted files may remain in Git history. Proofly checks visibility
+before sync and recovery. If a repo becomes public, sync pauses the next time
+Proofly checks it. Making the repo public can expose previous uploads immediately.
+
+To deliberately publish to a public repo, review the warning, type the displayed
+`owner/repo` and click **Enable public sync on this device**. For an existing
+connection, click **Sync now** to see the warning. Approval applies only to
+that repository and branch in this Chrome profile. Repeat on each device.
+**Turn off public sync** revokes approval here and leaves existing files on
+GitHub. Disconnecting also clears local approval.
 
 The token is saved in `chrome.storage.sync` so your signed-in Chromes can pick
 up the same sync settings. Be aware what that means: the token is stored **in
@@ -293,7 +303,7 @@ Weirpacks stay in trusted extension contexts. This does not encrypt the profile:
 anyone with access to your Chrome profile could still read the token, so scope
 it accordingly and use a
 fine-grained token that can access only the notes repo and only
-**Contents: read/write**, and set an expiry if that trade-off suits you better.
+**Contents: read/write**, and set an expiry.
 Disconnect clears the token from Proofly and keeps local notes.
 
 Privacy: notes leave the device only if you enable this feature, and then they

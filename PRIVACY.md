@@ -1,6 +1,6 @@
 # Proofly Privacy Policy
 
-Last updated: September 5, 2026
+Last updated: December 14, 2026
 
 Proofly is a Chrome extension for private, on-device proofreading. The extension
 does not operate a server, does not sell user data, and does not use user data
@@ -31,13 +31,21 @@ Proofly stores the following data in Chrome extension storage:
 
 ## Optional GitHub Notes Sync
 
-Notes sync is off by default. If you enable it, Proofly sends your note JSON to
-the GitHub repository you choose. The repository's visibility determines who
-can access those notes, so using a private repository is recommended. Proofly
-sends your user-provided GitHub personal access token to GitHub's API solely to
-read and write that repository.
+Notes sync is off by default. If you enable it, Proofly sends note files and
+their index to the GitHub repository you choose. If you also enable GitHub
+Weirpack sync, Proofly sends the archives and their index to the same repo.
+Proofly uses your GitHub personal access token to list accessible repositories,
+check the selected repository and sync its contents.
 
-The token is stored in Chrome sync storage so your signed-in Chrome profiles can
+Use a private repository for personal writing. Anyone can read files in a
+public repository, including versions retained in Git history. Changing a
+repository to public can expose existing uploads immediately. Proofly checks
+visibility before sync and recovery. Public sync requires explicit confirmation
+in each Chrome profile. The approval stays in local extension storage and is
+specific to the connection, repository and branch. You can revoke it in
+**Settings → Sync & backup**. This leaves existing files and history on GitHub.
+
+The token is stored in plaintext in Chrome sync storage so your signed-in Chrome profiles can
 reuse the same sync settings. Proofly restricts its local and sync storage areas
 to trusted extension pages and the service worker. Website content scripts
 receive only the dictionary words, proofing settings, and adapter flags needed
@@ -53,8 +61,8 @@ local notes. It does not delete notes already stored in the GitHub repository.
 ## Data Sharing
 
 Proofly does not share your proofreading or rewriting text with Proofly servers.
-When optional GitHub sync is enabled, note data and the GitHub token are sent to
-GitHub only to provide the sync feature you configured.
+Proofly sends your token to GitHub during setup and sync. GitHub receives note
+data and, if enabled separately, Weirpacks when you sync them.
 
 Chrome may sync extension storage, such as your custom dictionary, custom
 prompts, proofreading preferences, imported Weirpacks, enabled-site list, and optional GitHub sync
@@ -74,8 +82,10 @@ features:
   enable.
 - `activeTab`: identifies the current tab for the toolbar menu and side-panel
   actions.
-- Optional host permissions: requested one site at a time when you enable
-  Proofly for that site. Proofly does not request broad host access at install.
+- Optional host permissions are requested when you enable a site. You can also
+  grant access to synced sites together or allow access to all sites from the
+  popup. Proofly requests no broad access at install and runs only on sites
+  you enable, even if you grant broader access.
 
 ## Limited Use
 

@@ -16,6 +16,7 @@ import {
 } from "../lib/notes-sync.js";
 import { installChromeStorageStub } from "./helpers/chrome-storage.js";
 
+const privateRepo = async () => ({ repo: { private: true } });
 const now = 1_000_000;
 const entry = (id, updatedAt, extra = {}) => ({ id, title: id, snippet: "", updatedAt, ...extra });
 
@@ -105,6 +106,7 @@ describe("runSync", () => {
     installChromeStorageStub();
     const remoteNote = { id: "n1", body: "Remote title\nbody", createdAt: 5, updatedAt: 77 };
     const client = {
+      validate: privateRepo,
       getFile: vi.fn(async (path) => {
         if (path === "index.json") {
           return { sha: "index-sha", content: serializeRemoteIndex([entry("n1", 77)]) };
@@ -135,6 +137,7 @@ describe("runSync", () => {
     await saveNote({ id: "n1", body: "Local title", createdAt: 1 }, 88);
     const calls = [];
     const client = {
+      validate: privateRepo,
       getFile: vi.fn(async () => null),
       putFile: vi.fn(async (path) => {
         calls.push(path);
@@ -161,6 +164,7 @@ describe("runSync", () => {
       indexSha: "index-sha",
     });
     const client = {
+      validate: privateRepo,
       getFile: vi.fn(async (path) => {
         if (path === "index.json") {
           return { sha: "index-sha", content: serializeRemoteIndex([entry("n1", 40)]) };
@@ -202,6 +206,7 @@ describe("runSync", () => {
     let pushCount = 0;
     let indexConflicted = false;
     const client = {
+      validate: privateRepo,
       getFile: vi.fn(async (path) => {
         if (path === "index.json") {
           // Attempt 0 sees the stale index; the retry sees the other
@@ -252,6 +257,7 @@ describe("runSync", () => {
     let indexPutAllowed = false;
     const conflict = () => Object.assign(new Error("conflict"), { retryableConflict: true });
     const client = {
+      validate: privateRepo,
       getFile: vi.fn(async (path) =>
         path === "index.json"
           ? { sha: "index-x", content: serializeRemoteIndex([entry("n1", 40)]) }
@@ -295,6 +301,7 @@ describe("runSync", () => {
     const remote = (id, body, updatedAt) =>
       JSON.stringify({ id, body, createdAt: 1, updatedAt });
     const client = {
+      validate: privateRepo,
       getFile: vi.fn(async (path) => {
         if (path === "index.json") {
           // Sorted as this code always writes it (updatedAt desc) so a
@@ -330,6 +337,7 @@ describe("runSync", () => {
   it("a mid-pull network failure surfaces, keeps completed pulls, and corrupts no state", async () => {
     installChromeStorageStub();
     const client = {
+      validate: privateRepo,
       getFile: vi.fn(async (path) => {
         if (path === "index.json") {
           return { sha: "index-sha", content: serializeRemoteIndex([entry("a", 70), entry("b", 80)]) };
@@ -363,6 +371,7 @@ describe("runSync", () => {
     await saveSyncState({ synced: { n1: { updatedAt: 10, sha: "base-sha" } }, tombstones: {} });
     await saveNote({ id: "n1", body: "Local edit", createdAt: 1 }, 20); // local moved…
     const client = {
+      validate: privateRepo,
       getFile: vi.fn(async (path) => {
         if (path === "index.json") {
           return { sha: "index-sha", content: serializeRemoteIndex([entry("n1", 30)]) }; // …remote moved later
@@ -393,6 +402,7 @@ describe("runSync", () => {
     await saveSyncState({ synced: { n1: { updatedAt: 10, sha: "note-sha" } }, tombstones: {} });
     await saveNote({ id: "n1", body: "Local edit", createdAt: 1 }, 30); // local is newer
     const client = {
+      validate: privateRepo,
       getFile: vi.fn(async (path) => {
         if (path === "index.json") {
           return { sha: "index-sha", content: serializeRemoteIndex([entry("n1", 20)]) };
@@ -423,6 +433,7 @@ describe("runSync", () => {
     await saveSyncState({ synced: { n1: { updatedAt: 10, sha: "base-sha" } }, tombstones: {} });
     await saveNote({ id: "n1", body: "Same text", createdAt: 1 }, 20);
     const client = {
+      validate: privateRepo,
       getFile: vi.fn(async (path) => {
         if (path === "index.json") {
           return { sha: "index-sha", content: serializeRemoteIndex([entry("n1", 30)]) };
@@ -452,6 +463,7 @@ describe("runSync", () => {
     await saveNote({ id: "n1", body: "Local", createdAt: 1 }, 88);
     const conflict = Object.assign(new Error("conflict"), { retryableConflict: true });
     const client = {
+      validate: privateRepo,
       getFile: vi.fn(async () => null),
       putFile: vi.fn()
         .mockRejectedValueOnce(conflict)
@@ -480,6 +492,7 @@ describe("sync recovery", () => {
     await saveNote({ id: "shared", body: "Local shared", createdAt: 1 }, 20);
     await saveNote({ id: "local", body: "Local only", createdAt: 1 }, 30);
     const client = {
+      validate: privateRepo,
       getFile: vi.fn(async (path) => path === "index.json"
         ? { sha: "index", content: serializeRemoteIndex([entry("shared", 25), entry("remote", 40)]) }
         : null),
@@ -503,6 +516,7 @@ describe("sync recovery", () => {
     await saveSyncState({ synced: { local: { updatedAt: 10, sha: "old" } }, tombstones: { gone: 15 } });
     const githubNote = remoteBody("remote", "GitHub note", 50);
     const client = {
+      validate: privateRepo,
       getFile: vi.fn(async (path) => {
         if (path === "index.json") {
           return { sha: "index-github", content: serializeRemoteIndex([entry("remote", 50)]) };
@@ -537,6 +551,7 @@ describe("sync recovery", () => {
     await saveNote({ id: "local", body: "Local note", createdAt: 1 }, 20);
     const githubNote = remoteBody("remote", "GitHub note", 50);
     const client = {
+      validate: privateRepo,
       getFile: vi.fn(async (path) => {
         if (path === "index.json") {
           return { sha: "index-before", content: serializeRemoteIndex([entry("remote", 50)]) };
@@ -571,6 +586,7 @@ describe("sync recovery", () => {
     await saveNote({ id: "shared", body: "Local draft", createdAt: 1 }, 30);
     const githubNote = remoteBody("shared", "Remote draft", 40);
     const client = {
+      validate: privateRepo,
       getFile: vi.fn(async (path) => {
         if (path === "index.json") {
           return { sha: "index-before", content: serializeRemoteIndex([entry("shared", 40)]) };
@@ -608,6 +624,7 @@ describe("sync recovery", () => {
     const calls = [];
     let indexReads = 0;
     const client = {
+      validate: privateRepo,
       getFile: vi.fn(async (path) => {
         calls.push(`get:${path}`);
         if (path === "index.json") {
@@ -655,6 +672,7 @@ describe("sync recovery", () => {
     await saveSyncState({ synced: { base: { updatedAt: 10, sha: "base-sha" } }, tombstones: {} });
     let indexReads = 0;
     const client = {
+      validate: privateRepo,
       getFile: vi.fn(async (path) => {
         if (path === "index.json") {
           indexReads += 1;
