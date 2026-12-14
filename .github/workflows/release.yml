@@ -26,6 +26,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Check Harper size and performance budgets
+        run: npm run verify:harper
 
       - name: Bump version, commit and tag
         id: bump

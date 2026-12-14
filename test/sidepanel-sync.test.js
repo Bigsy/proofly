@@ -16,6 +16,26 @@ describe("side-panel notes sync", () => {
     vi.unstubAllGlobals();
   });
 
+  it("points to Settings when a public repository needs approval and keeps local notes visible", async () => {
+    const fetch = vi.fn(async () => jsonResponse({
+      id: 42, full_name: "me/notes", private: false, visibility: "public",
+    }));
+    vi.stubGlobal("fetch", fetch);
+    await loadPage({
+      mock: createMockProofreader(),
+      notes: [{ id: "local", body: "Local draft" }],
+      storage: { [SYNC_SETTINGS_KEY]: { owner: "me", repo: "notes", token: "fake" } },
+    });
+    await settle();
+
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(inLibrary()).toBe(true);
+    expect(docTitles()).toEqual(["Local draft"]);
+    const status = document.getElementById("syncStatusLine");
+    expect(status.hidden).toBe(false);
+    expect(status.textContent).toBe("Public sync paused — review in Settings");
+  });
+
   it("pulls remote notes on a fresh machine and shows the library", async () => {
     const remoteNote = {
       id: "remote",

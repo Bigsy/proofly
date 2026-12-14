@@ -8,7 +8,6 @@ import { chromium, expect, test } from "@playwright/test";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const extensionRoot = path.resolve(__dirname, "../..");
 const fixturesDir = path.resolve(__dirname, "../fixtures/pages");
-const EXTENSION_ID = "oebafepfakiffjipnmgehgckkmphplng";
 const PLAYWRIGHT_DEFAULT_DISABLED_FEATURES =
   "--disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate,RenderDocument,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion";
 const BROWSER_VISIBLE = process.env.PROOFLY_BROWSER_VISIBLE === "1";
@@ -26,10 +25,9 @@ const BACKGROUND_BROWSER_ARGS = BROWSER_HEADLESS || BROWSER_VISIBLE
 let server;
 let baseURL;
 let context;
-let userDataDir;
+let extensionId;
 let worker;
 let controllerPage;
-let preflightSkip = "";
 
 test.setTimeout(60_000);
 
@@ -46,8 +44,10 @@ test.beforeAll(async () => {
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   baseURL = `http://127.0.0.1:${server.address().port}`;
 
-  userDataDir = process.env.PROOFLY_BROWSER_PROFILE
-    || path.join(os.homedir(), ".proofly-chrome-beta-dev");
+  // An empty user-data path gives Playwright a temporary profile. Keep
+  // the provisioned profile for explicit real-model runs only.
+  const userDataDir = process.env.PROOFLY_BROWSER_PROFILE
+    || (process.env.PROOFLY_USE_REAL_MODEL === "1" ? path.join(os.homedir(), ".proofly-chrome-beta-dev") : "");
   context = await chromium.launchPersistentContext(userDataDir, {
     channel: process.env.PROOFLY_BROWSER_CHANNEL || "chrome-beta",
     headless: BROWSER_HEADLESS,
@@ -67,67 +67,31 @@ test.beforeAll(async () => {
   await minimizeBrowserWindow();
   await closeAllPages();
 
-  try {
-    const browserSession = await context.browser().newBrowserCDPSession();
-    const { id } = await browserSession.send("Extensions.loadUnpacked", {
-      path: extensionRoot,
-    });
-    if (id !== EXTENSION_ID) {
-      preflightSkip = `Proofly loaded with unexpected extension ID: ${id}`;
-    } else {
-      await reloadExtensionWithCDP(browserSession, id);
-      const reloaded = await browserSession.send("Extensions.loadUnpacked", {
-        path: extensionRoot,
-      });
-      if (reloaded.id !== EXTENSION_ID) {
-        preflightSkip = `Proofly reloaded with unexpected extension ID: ${reloaded.id}`;
-      }
-    }
-  } catch (error) {
-    preflightSkip = `Proofly could not be loaded into Chrome Beta via CDP: ${error.message}`;
-  }
+  // Chrome derives the unpacked ID from this checkout's absolute path.
+  // A failed install must fail setup instead of skipping the extension tests.
+  const browserSession = await context.browser().newBrowserCDPSession();
+  const load = () => browserSession.send("Extensions.loadUnpacked", { path: extensionRoot });
+  extensionId = (await load()).id;
+  expect(extensionId).toMatch(/^[a-p]{32}$/);
+  await reloadExtensionWithCDP(browserSession, extensionId);
+  expect((await load()).id).toBe(extensionId);
 
+  const origin = `chrome-extension://${extensionId}/`;
   const preflight = await context.newPage();
   try {
-    if (!preflightSkip) {
-      await preflight.goto(`chrome-extension://${EXTENSION_ID}/manifest.json`, { timeout: 3000 });
-      await expect(preflight.locator("body")).toContainText('"name": "Proofly"', { timeout: 3000 });
-    }
-  } catch {
-    preflightSkip =
-      "Proofly is not enabled in the Chrome Beta dev profile. Use the AGENTS.md MCP flow: list_extensions, uninstall stale disabled Proofly if needed, then install_extension for the repo root.";
+    await preflight.goto(`${origin}manifest.json`, { timeout: 3000 });
+    await expect(preflight.locator("body")).toContainText('"name": "Proofly"', { timeout: 3000 });
   } finally {
     await preflight.close().catch(() => {});
   }
 
-  [worker] = context.serviceWorkers().filter((candidate) =>
-    candidate.url().startsWith(`chrome-extension://${EXTENSION_ID}/`));
-  if (!worker && !preflightSkip) {
-    try {
-      worker = await context.waitForEvent("serviceworker", {
-        timeout: 1000,
-        predicate: (candidate) => candidate.url().startsWith(`chrome-extension://${EXTENSION_ID}/`),
-      });
-    } catch {
-      worker = null;
-    }
-  }
-
-  if (!preflightSkip) {
-    try {
-      await grantFixtureHostPermission();
-    } catch (error) {
-      preflightSkip = `Proofly could not be granted fixture host permission: ${error.message}`;
-    }
-  }
+  const isProoflyWorker = (candidate) => candidate.url().startsWith(origin);
+  worker = context.serviceWorkers().find(isProoflyWorker)
+    ?? await context.waitForEvent("serviceworker", { timeout: 1000, predicate: isProoflyWorker })
+      .catch(() => null);
+  await grantFixtureHostPermission();
   await closeAllPages();
-  if (!preflightSkip && !worker) {
-    try {
-      worker = await openExtensionController();
-    } catch (error) {
-      preflightSkip = `Proofly extension controller could not start: ${error.message}`;
-    }
-  }
+  if (!worker) worker = await openExtensionController();
 });
 
 test.afterEach(async () => {
@@ -141,7 +105,6 @@ test.afterAll(async () => {
 });
 
 test("focused composer detection recovers after a missed activation and a frozen tab", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
   const page = await context.newPage();
   await page.goto(`${baseURL}/contenteditable.html`);
   await injectProofly(page);
@@ -178,7 +141,6 @@ test("focused composer detection recovers after a missed activation and a frozen
 });
 
 test("controlled textarea fixture runs through the extension content path", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
   const page = await context.newPage();
   await page.goto(`${baseURL}/controlled-input.html`);
   await injectProofly(page);
@@ -206,7 +168,6 @@ test("controlled textarea fixture runs through the extension content path", asyn
 });
 
 test("controlled textarea fixture applies the clicked suggestion only", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
   const page = await context.newPage();
   await page.goto(`${baseURL}/controlled-input.html`);
   await injectProofly(page);
@@ -238,7 +199,6 @@ test("controlled textarea fixture applies the clicked suggestion only", async ()
 });
 
 test("correction click stays inside a dialog with outside-pointer dismissal", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
   const page = await context.newPage();
   await page.goto(`${baseURL}/textarea.html`);
   await page.evaluate(() => {
@@ -271,7 +231,6 @@ test("correction click stays inside a dialog with outside-pointer dismissal", as
 });
 
 test("same-origin iframe gets its own single content-script engine", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
   const page = await context.newPage();
   await page.goto(`${baseURL}/iframe-parent.html`);
   await injectProofly(page);
@@ -288,7 +247,6 @@ test("same-origin iframe gets its own single content-script engine", async () =>
 });
 
 test("about:blank and srcdoc frames inherit the enabled origin without duplicate engines", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
   await expectFixtureRegistration({ matchOriginAsFallback: true });
   const page = await context.newPage();
   await page.goto(`${baseURL}/iframe-fallback-parent.html`);
@@ -324,7 +282,6 @@ test("about:blank and srcdoc frames inherit the enabled origin without duplicate
 });
 
 test("gated contenteditable fixture reads, renders, and applies through the snapshot path", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
   const page = await context.newPage();
   await page.goto(`${baseURL}/rich-editor-gated.html`);
   await injectProofly(page);
@@ -364,7 +321,6 @@ test("gated contenteditable fixture reads, renders, and applies through the snap
 });
 
 test("gated contenteditable writeback covers insertion, deletion, multi-node, selection, and stale refusal", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
   const page = await context.newPage();
   await page.goto(`${baseURL}/rich-editor-gated.html`);
   await injectProofly(page);
@@ -418,7 +374,6 @@ test("gated contenteditable writeback covers insertion, deletion, multi-node, se
 });
 
 test("pinned ProseMirror fixture keeps framework state aligned after apply", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
   const page = await context.newPage();
   await page.goto(`${baseURL}/prosemirror-pinned.html`);
   await expect(page.locator("#field.ProseMirror")).toHaveCount(1, { timeout: 5000 });
@@ -481,7 +436,6 @@ test("pinned ProseMirror fixture keeps framework state aligned after apply", asy
 });
 
 test("pinned ProseMirror widget fixture applies without deleting ignored decoration chrome", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
   const page = await context.newPage();
   await page.goto(`${baseURL}/prosemirror-pinned.html?widget=1`);
   await expect(page.locator("#field.ProseMirror")).toHaveCount(1, { timeout: 5000 });
@@ -508,7 +462,6 @@ test("pinned ProseMirror widget fixture applies without deleting ignored decorat
 });
 
 test("pinned CKEditor 5 fixture keeps framework state aligned after apply", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
   const page = await context.newPage();
   await page.goto(`${baseURL}/ckeditor5-pinned.html`);
   await expect.poll(async () => page.evaluate(() => window.__fixture.ready), { timeout: 10_000 }).toBe(true);
@@ -563,7 +516,6 @@ test("pinned CKEditor 5 fixture keeps framework state aligned after apply", asyn
 });
 
 test("pinned CKEditor 4 classic fixture keeps editor data aligned after apply", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
   const page = await context.newPage();
   await page.goto(`${baseURL}/ckeditor4-pinned.html`);
   await expect.poll(async () => page.evaluate(() => window.__fixture.ready), { timeout: 10_000 }).toBe(true);
@@ -622,7 +574,6 @@ test("pinned CKEditor 4 classic fixture keeps editor data aligned after apply", 
 });
 
 test("pinned Quill fixture keeps Delta state aligned after apply", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
   const page = await context.newPage();
   await page.goto(`${baseURL}/quill-pinned.html`);
   await expect.poll(async () => page.evaluate(() => window.__fixture.ready), { timeout: 10_000 }).toBe(true);
@@ -681,7 +632,6 @@ test("pinned Quill fixture keeps Delta state aligned after apply", async () => {
 });
 
 test("pinned TinyMCE iframe fixture keeps editor data aligned after apply", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
   const page = await context.newPage();
   await page.goto(`${baseURL}/tinymce-pinned.html`);
   await expect.poll(async () => page.evaluate(() => window.__fixture.ready), { timeout: 10_000 }).toBe(true);
@@ -741,7 +691,6 @@ test("pinned TinyMCE iframe fixture keeps editor data aligned after apply", asyn
 });
 
 test("pinned Lexical fixture keeps editor state aligned after apply", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
   const page = await context.newPage();
   await page.goto(`${baseURL}/lexical-pinned.html`);
   await expect.poll(async () => page.evaluate(() => window.__fixture?.ready ?? false), { timeout: 10_000 }).toBe(true);
@@ -795,7 +744,6 @@ test("pinned Lexical fixture keeps editor state aligned after apply", async () =
 });
 
 test("pinned Slate core fixture keeps editor state aligned after apply", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
   const page = await context.newPage();
   await page.goto(`${baseURL}/slate-pinned.html`);
   await expect.poll(async () => page.evaluate(() => window.__fixture?.ready ?? false), { timeout: 10_000 }).toBe(true);
@@ -849,7 +797,6 @@ test("pinned Slate core fixture keeps editor state aligned after apply", async (
 });
 
 test("pinned DraftJS fixture keeps editor state aligned after apply", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
   const page = await context.newPage();
   await page.goto(`${baseURL}/draftjs-pinned.html`);
   await expect.poll(async () => page.evaluate(() => window.__fixture?.ready ?? false), { timeout: 10_000 }).toBe(true);
@@ -903,7 +850,6 @@ test("pinned DraftJS fixture keeps editor state aligned after apply", async () =
 });
 
 test("pinned Trix fixture keeps editor state aligned after apply", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
   const page = await context.newPage();
   await page.goto(`${baseURL}/trix-pinned.html`);
   await expect.poll(async () => page.evaluate(() => window.__fixture?.ready ?? false), { timeout: 10_000 }).toBe(true);
@@ -958,7 +904,6 @@ test("pinned Trix fixture keeps editor state aligned after apply", async () => {
 });
 
 test("pinned CodeMirror 6 fixture keeps editor state aligned after apply", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
   const page = await context.newPage();
   await page.goto(`${baseURL}/codemirror6-pinned.html`);
   await expect.poll(async () => page.evaluate(() => window.__fixture?.ready ?? false), { timeout: 10_000 }).toBe(true);
@@ -1013,7 +958,6 @@ test("pinned CodeMirror 6 fixture keeps editor state aligned after apply", async
 });
 
 test("pinned CodeMirror 5 fixture keeps editor state aligned after apply", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
   const page = await context.newPage();
   await page.goto(`${baseURL}/codemirror5-pinned.html`);
   await expect.poll(async () => page.evaluate(() => window.__fixture?.ready ?? false), { timeout: 10_000 }).toBe(true);
@@ -1066,7 +1010,6 @@ test("pinned CodeMirror 5 fixture keeps editor state aligned after apply", async
 });
 
 test("CodeMirror prose gate refuses programming and runtime mode changes", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
 
   const programming = await context.newPage();
   await programming.goto(`${baseURL}/codemirror6-pinned.html?language=javascript`);
@@ -1161,7 +1104,6 @@ test("local Google Docs bridge fixture reads visual ranges and fails stale write
 // it briefly disables the fixture origin for the whole browser, and ends by
 // re-enabling so a retry or later addition still finds the site on.
 test("disabling the site tears down live tabs, unregisters, and stays torn down", async () => {
-  test.skip(!!preflightSkip, preflightSkip);
   const pattern = `${new URL(baseURL).origin}/*`;
   const page = await context.newPage();
   await page.goto(`${baseURL}/textarea.html`);
@@ -1196,7 +1138,7 @@ test("disabling the site tears down live tabs, unregisters, and stays torn down"
       return scripts.some((s) => s.id === `proofly-page:${sitePattern}`);
     }, { sitePattern: pattern }), { timeout: 5000 }).toBe(false);
   } finally {
-    // Re-enable for whatever runs after us (the profile persists).
+    // Restore access for subsequent tests and explicit persistent profiles.
     await grantFixtureHostPermission();
   }
   await expectFixtureRegistration({ matchOriginAsFallback: true });
@@ -1261,7 +1203,7 @@ async function reloadExtensionWithCDP(browserSession, id) {
 
 async function openExtensionController() {
   controllerPage = await context.newPage();
-  await controllerPage.goto(`chrome-extension://${EXTENSION_ID}/sidepanel.html`);
+  await controllerPage.goto(`chrome-extension://${extensionId}/sidepanel.html`);
   return controllerPage;
 }
 
@@ -1414,14 +1356,14 @@ async function grantFixtureHostPermission() {
   const pattern = `${new URL(baseURL).origin}/*`;
   const extensionsPage = await context.newPage();
   try {
-    await extensionsPage.goto(`chrome://extensions/?id=${EXTENSION_ID}`);
+    await extensionsPage.goto(`chrome://extensions/?id=${extensionId}`);
     const preapproveError = await extensionsPage.evaluate(
       ({ extensionId, originPattern }) => new Promise((resolve) => {
         chrome.developerPrivate.addHostPermission(extensionId, originPattern, () => {
           resolve(chrome.runtime.lastError?.message ?? null);
         });
       }),
-      { extensionId: EXTENSION_ID, originPattern: pattern },
+      { extensionId, originPattern: pattern },
     );
     if (preapproveError) {
       throw new Error(preapproveError);
@@ -1432,7 +1374,7 @@ async function grantFixtureHostPermission() {
 
   const requestPage = await context.newPage();
   try {
-    await requestPage.goto(`chrome-extension://${EXTENSION_ID}/sidepanel.html`);
+    await requestPage.goto(`chrome-extension://${extensionId}/sidepanel.html`);
     await requestPage.evaluate((originPattern) => {
       const button = document.createElement("button");
       button.id = "proofly-test-grant-host";

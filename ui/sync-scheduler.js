@@ -8,10 +8,10 @@
 // over unsaved editor text (skipPullIds) — the next scheduled sync resolves
 // it after the local save wins the debounce.
 
-// Auth failures get their own message — "check Settings" is actionable for a
-// bad/expired token in a way it isn't for a flaky network, and 401/403 is the
-// one class the user can fix from Settings. Everything else stays coarse.
+// Keep the library status short. Settings owns the public sync confirmation
+// and the detailed diagnostics.
 export function syncErrorMessage(e) {
+  if (e?.publicRepo) return "Public sync paused — review in Settings";
   if (e?.status === 401 || e?.status === 403) {
     return "Sync error — GitHub token rejected (update it in Settings)";
   }

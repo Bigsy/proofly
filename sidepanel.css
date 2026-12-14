@@ -572,7 +572,11 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 5px; font-si
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.library__sync--error { color: var(--error); }
+.library__sync--error {
+  color: var(--error);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 .library__search {
   padding: 8px 11px;

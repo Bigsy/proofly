@@ -8,9 +8,13 @@ Pinned engine: Harper 3.2.0. Last updated: 2026-11-19.
   mutex, complete configuration revisions, rule reapplication, stale results,
   both UI surfaces, rewrite isolation, and the reviewed real-Harper corpus.
 - `npm run test:browser`: extension fixture coverage for textareas,
-  contenteditable, frames, and supported rich-editor adapters.
+  contenteditable, frames, and supported rich-editor adapters. The fixtures
+  use Chrome Beta with a temporary profile by default and read the extension
+  ID from Chrome for each checkout. Set `PROOFLY_BROWSER_PROFILE` to reuse a
+  dedicated test profile. Installation or permission failures fail setup.
 - `npm run verify:harper`: 20 MiB installed, 9 MiB compressed, 1.5 s cold, and
-  100 ms warm-4k budgets.
+  100 ms warm-4k budgets. GitHub Actions runs this check on push and before
+  the release workflow bumps the version or creates a tag.
 - `npm run lint` and `npm run pack:store`: source hygiene, pinned asset hashes,
   third-party notices, and upload archive contents.
 
