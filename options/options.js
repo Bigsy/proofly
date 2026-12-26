@@ -34,6 +34,8 @@ import {
 import { validateWeirpack } from "../lib/weirpack-validator.js";
 import { initWeirpackPage } from "../ui/weirpack-page.js";
 
+import * as replacementsStore from "../lib/replacements-store.js";
+import { initReplacementsPage } from "../ui/replacements-page.js";
 import { initHarperRulesPage } from "../ui/harper-rules-page.js";
 import { initSettingsTabs } from "../ui/settings-tabs.js";
 import { initSitesPage } from "../ui/sites-page.js";
@@ -185,6 +187,15 @@ initSyncPage({
   recoverNotesSync,
   diagnosticStore: { loadSyncDiagnostic, recordSyncError, clearSyncDiagnostic },
   recoveryStore: { loadRecoveryBackup },
+});
+
+initReplacementsPage({
+  els: {
+    form: $("replacementForm"), find: $("replacementFind"), suggest: $("replacementSuggest"),
+    save: $("replacementSave"), cancel: $("replacementCancel"), status: $("replacementStatus"),
+    list: $("replacementList"), retry: $("replacementRetry"),
+  },
+  store: replacementsStore,
 });
 
 initHarperRulesPage({

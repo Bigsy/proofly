@@ -98,9 +98,13 @@ test.afterEach(async () => {
 });
 
 test.afterAll(async () => {
-  await closeAllPages();
-  await context?.close();
-  await new Promise((resolve) => server?.close(resolve));
+  // No fixtures are still in use. Close speculative connections too so
+  // server shutdown doesn't wait for Chromium's idle socket timeout.
+  const stopped = new Promise((resolve) => {
+    server.close(resolve);
+    server.closeAllConnections();
+  });
+  await Promise.all([context?.close(), stopped]);
 });
 
 test("focused composer detection recovers after a missed activation and a frozen tab", async () => {
@@ -1237,6 +1241,39 @@ test("Sites settings change a live level and revoke only the selected website", 
   } finally {
     await grantFixtureHostPermission();
     await controllerPage.evaluate(() => chrome.storage.sync.remove("sitePreferences"));
+  }
+});
+
+test("replacement changes refresh the active website and respect Developer mode", async () => {
+  test.skip(!!process.env.PROOFLY_BROWSER_PROFILE || process.env.PROOFLY_USE_REAL_MODEL === "1",
+    "Uses synced test rules in a disposable profile only");
+  const page = await context.newPage();
+  await page.goto(`${baseURL}/textarea.html`);
+  const field = page.locator("#field");
+  const issues = page.locator("#proofly-highlight-host .squiggle-box");
+  const text = "Use `blue sky` or blue sky.";
+  try {
+    await controllerPage.evaluate(() =>
+      chrome.storage.sync.set({ sitePreferences: { "http://127.0.0.1/*": "developer" } }));
+    await field.fill(text);
+    await controllerPage.evaluate(() => chrome.storage.sync.set({ "customReplacement:blue sky": "clouds" }));
+    await expect(issues).toHaveCount(1, { timeout: 10000 });
+    await field.evaluate((el) => {
+      const at = el.value.lastIndexOf("blue") + 1;
+      el.setSelectionRange(at, at);
+      el.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 60, clientY: 60 }));
+    });
+    const card = page.locator("#proofly-highlight-host .popup");
+    await expect(card.locator(".rule-menu, .popup__dict")).toHaveCount(0);
+    await card.getByRole("button", { name: "Apply clouds" }).click();
+    await expect(field).toHaveValue("Use `blue sky` or clouds.");
+    await field.fill(text);
+    await expect(issues).toHaveCount(1);
+    await controllerPage.evaluate(() => chrome.storage.sync.remove("customReplacement:blue sky"));
+    await expect(issues).toHaveCount(0);
+    await expect(field).toHaveValue(text);
+  } finally {
+    await controllerPage.evaluate(() => chrome.storage.sync.remove(["sitePreferences", "customReplacement:blue sky"]));
   }
 });
 

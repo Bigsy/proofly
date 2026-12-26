@@ -27,6 +27,10 @@ Proofly stores the following data in Chrome extension storage:
   next opens. You can erase them sooner. Trash is excluded from sync and
   exports. Restoring a copy creates a new note subject to your sync settings.
 - A custom dictionary of words you choose to suppress.
+- Custom replacement rules, including the words or phrases to find and
+  suggest. These sync through Chrome separately from your dictionary.
+  The extension matches them locally and sends only matching suggestions
+  to the content script on an enabled site.
 - Harper Weirpack archives you choose to import.
 - Saved custom rewrite prompts and local preferences for rewrite preview
   and Developer mode in notes.

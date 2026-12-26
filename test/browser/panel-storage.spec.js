@@ -174,3 +174,42 @@ test("Developer mode protects code through real Harper Apply all and Undo", asyn
   await expect(page.locator("#developerMode")).toBeChecked();
   await page.close();
 });
+
+test("custom replacements persist and work with Harper, Apply all and Undo", async () => {
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${extensionId}/options/options.html`);
+  const add = async (from, to) => {
+    await options.locator("#replacementFind").fill(from);
+    await options.locator("#replacementSuggest").fill(to);
+    await options.locator("#replacementSave").click();
+    await expect(options.locator("#replacementFind")).toHaveValue("");
+  };
+  await add("Github", "GitHub");
+  await add("alot", "often");
+  await options.reload();
+  await expect(options.locator(".replacement-row")).toHaveCount(2);
+  const page = await openPanel();
+  if (await page.locator("#library").isVisible()) await page.locator("#newDocBtn").click();
+  const editor = page.locator("#editor");
+  const original = "I use Github alot. This is wierd.";
+  await editor.fill(original);
+  await expect(page.locator("#summary")).toHaveText("3 corrections suggested.", { timeout: 10000 });
+  await page.locator("#summary").click();
+  await expect(page.locator(".badge--customreplacement")).toHaveCount(2);
+  await page.locator("#applyBtn").click();
+  await expect(editor).toHaveValue("I use GitHub often. This is weird.");
+  await page.locator("#toastUndo").click();
+  await expect(editor).toHaveValue(original);
+  const list = options.locator("#replacementList");
+  await list.getByRole("button", { name: "Edit replacement for alot" }).click();
+  await options.locator("#replacementSuggest").fill("a lot");
+  await options.locator("#replacementSave").click();
+  await expect(page.locator("#correctionsList")).toContainText("a lot");
+  await list.getByRole("button", { name: "Remove replacement for alot" }).click();
+  await list.getByRole("button", { name: "Confirm removal of alot" }).click();
+  await expect(list.locator("li")).toHaveCount(1);
+  await expect(page.locator(".badge--customreplacement")).toHaveCount(1);
+  await expect(editor).toHaveValue(original);
+  await page.close();
+  await options.close();
+});

@@ -15,12 +15,13 @@
 import {
   displaySpan, findCorrectionAt, rebaseCorrectionsAfterSingleEdit,
 } from "../../lib/corrections.js";
+import { CUSTOM_REPLACEMENT, prioritizeReplacements } from "../../lib/replacements.js";
 import { developerView } from "../../lib/developer-mode.js";
 import { candidateWord, createMatcher, filterCorrections, isEligible } from "../../lib/dictionary.js";
 import { addWord, loadDictionary, onDictionaryChanged } from "../../lib/dictionary-store.js";
 import { documentOriginPattern, samePattern } from "../../lib/sites.js";
 import { disableHarperRule, onProofingSettingsChanged } from "../../lib/proofing-settings-store.js";
-import { PAGE_SITE_PREFERENCE_CHANGED } from "../../lib/storage-broker.js";
+import { PAGE_REPLACEMENTS_CHANGED, PAGE_SITE_PREFERENCE_CHANGED } from "../../lib/storage-broker.js";
 import { createSupersedeSlot } from "../../lib/supersede.js";
 import { adapterForField } from "./adapters/index.js";
 import {
@@ -183,7 +184,10 @@ function tryRebaseResult(session) {
     if (!text.trim()) return false;
     // Inserting a fence can turn distant prose into code. Clear stale
     // underlines until the next debounced scan instead of rebasing them.
-    if (developerMode && previous.text !== text) return false;
+    // An adjacent edit can also change a whole-term match into a substring.
+    if (previous.text !== text && (developerMode || previous.raw.some((c) => c.source === CUSTOM_REPLACEMENT))) {
+      return false;
+    }
     const raw = rebaseCorrectionsAfterSingleEdit(previous.text, previous.raw, text);
     if (!raw.length) return false;
     const corrections = visibleCorrections(text, raw, dictMatcher, snapshot, session.field);
@@ -292,7 +296,7 @@ async function runLint(session = activeSession) {
       liveSnapshot = fresh;
     }
     const merged = mergeWindowCorrections(windowResults);
-    const raw = view ? merged.filter(view.allows) : merged;
+    const raw = prioritizeReplacements(text, view ? merged.filter(view.allows) : merged);
     if (result?.snapshot === liveSnapshot) result = null;
     else clearResult();
     committed = true;
@@ -603,6 +607,9 @@ function init() {
     runtimeMessageListener = (msg) => {
       if (msg?.type === "proofly:teardown" && (!msg.pattern || samePattern(msg.pattern, pattern))) {
         teardownPageProofly();
+      } else if (msg?.type === PAGE_REPLACEMENTS_CHANGED && activeSession && !torndown) {
+        activeSession.invalidate();
+        scheduleLint();
       } else if (msg?.type === PAGE_SITE_PREFERENCE_CHANGED
         && samePattern(msg.pattern, pattern) && !torndown) {
         developerMode = msg.developerMode === true;
@@ -675,12 +682,15 @@ export function teardownPageProofly() {
 
 // The bootstrap module is cached by Chrome. Re-enable an already-open tab by
 // reusing this module's renderer and coordinators after teardown.
-export function restartProoflyPage(developer = false) {
+export function restartProoflyPage(developer = false, pending = []) {
   developerMode = developer === true;
-  if (!torndown) return;
-  torndown = false;
-  renderQueued = false;
-  init();
+  if (torndown) {
+    torndown = false;
+    renderQueued = false;
+    init();
+  }
+  for (const message of pending) runtimeMessageListener?.(message);
+  return !torndown;
 }
 
 init();

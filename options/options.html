@@ -95,6 +95,31 @@
             </label>
           </div>
         </div>
+        <div class="setting">
+          <div class="setting__intro">
+            <h2 id="replacementTitle">Custom replacements</h2>
+            <p class="muted">Suggest your preferred spelling or wording for whole words and phrases. Capitalisation must match.</p>
+            <p class="muted">Rules sync through Chrome and apply to notes and sites using All suggestions or Developer mode.</p>
+          </div>
+          <div class="card">
+            <form id="replacementForm" aria-labelledby="replacementTitle" autocomplete="off">
+              <label>Find
+                <input type="text" id="replacementFind" placeholder="Github" spellcheck="false" required />
+              </label>
+              <span class="replacement-arrow" aria-hidden="true">→</span>
+              <label>Suggest
+                <input type="text" id="replacementSuggest" placeholder="GitHub" spellcheck="false" required />
+              </label>
+              <div class="replacement-actions">
+                <button id="replacementSave" class="btn btn--primary" disabled>Add rule</button>
+                <button id="replacementCancel" type="button" class="btn" hidden>Cancel</button>
+              </div>
+            </form>
+            <p id="replacementStatus" class="muted transfer-status" role="status"></p>
+            <button type="button" class="btn" id="replacementRetry" hidden>Retry</button>
+            <ul id="replacementList" aria-label="Saved replacements"></ul>
+          </div>
+        </div>
         <details id="advancedRules" class="advanced-rules" hidden>
           <summary>
             <strong>Advanced rules</strong>

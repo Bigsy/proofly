@@ -98,6 +98,15 @@ is enabled.
   Spelling suggestions keep **Add to dictionary** without a rule-disable action.
   `LongSentences` remains locked off to keep whole-sentence advice from hiding
   useful fixes.
+- **Custom replacements** — add a pair such as `Github` → `GitHub` or
+  `alot` → `a lot` in **Settings → Proofreading**. Proofly suggests the
+  change for exact, case-sensitive words or phrases. Choose Apply or Apply
+  all to accept it. Edit a suggestion or remove its rule in Settings.
+  When matches overlap, the earliest custom match wins, with the longest
+  phrase winning ties. Custom matches take priority over Harper. Proofly also
+  respects the spelling and capitalisation of the preferred phrase.
+  Rules sync through Chrome independently of the dictionary switch. They
+  apply to notes and sites using All suggestions or Developer mode.
 - **English dialect setting** — Auto follows the browser locale (falling back
   to American), or choose American, British, Australian, Canadian, or Indian.
 - **Rewrite (tone) dropdown** — rewrites the whole editor text with Chrome's

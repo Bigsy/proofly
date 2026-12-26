@@ -31,11 +31,13 @@ import { WEIRPACK_SYNC_SETTINGS_KEY } from "./lib/weirpack-sync-settings.js";
 import {
   DICTIONARY_SYNC_SET, PAGE_ADAPTER_FLAGS_CHANGED, PAGE_DICTIONARY_CHANGED, PAGE_DICTIONARY_UPDATE,
   PAGE_PROOFING_SETTINGS_CHANGED, PAGE_RULE_DISABLE, PAGE_RULE_RESTORE, PAGE_SITE_PREFERENCE_CHANGED,
-  PAGE_SITE_GUARD, PAGE_STORAGE_GET,
+  PAGE_SITE_GUARD, PAGE_STORAGE_GET, PAGE_REPLACEMENTS_CHANGED,
 } from "./lib/storage-broker.js";
 import {
   filterSiteCorrections, normalizeSitePreferences, SITE_PREFERENCES_KEY,
 } from "./lib/site-preferences.js";
+import { loadReplacements, replacementsChanged } from "./lib/replacements-store.js";
+import { withReplacements } from "./lib/replacements.js";
 import { createHarperRouter } from "./lib/harper-router.js";
 
 const HARPER_OFFSCREEN_URL = "offscreen.html";
@@ -43,6 +45,7 @@ let ruleMutationTail = Promise.resolve();
 let harperCreationPromise = null;
 let dictionaryMutationTail = Promise.resolve();
 let sitePreferences = null;
+let replacementRules = null;
 const harper = createHarperRouter({
   readConfiguration: storedHarperConfiguration,
   send: sendToHarper,
@@ -229,13 +232,28 @@ export async function forwardHarperRequest(message, sender) {
   const response = await harper.forward(message);
   if (response?.type !== "harper:result") return response;
   const pattern = senderPattern(sender);
-  if (!pattern) return response;
-  if (!sitePreferences) {
+  if (pattern && !sitePreferences) {
     const data = await chrome.storage.sync.get(SITE_PREFERENCES_KEY);
     // A storage event may have installed newer preferences during this read.
     sitePreferences ??= normalizeSitePreferences(data?.[SITE_PREFERENCES_KEY]);
   }
-  return filterSiteCorrections(response, sitePreferences[pattern]);
+  const mode = pattern ? sitePreferences[pattern] : null;
+  if (mode === "spelling" || mode === "essentials") return filterSiteCorrections(response, mode);
+
+  // Only matching edits cross into the page. Never include the user's
+  // replacement list in the storage broker or the offscreen configuration.
+  const pending = replacementRules ??= loadReplacements();
+  let rules;
+  try {
+    rules = await pending;
+  } catch {
+    // A transient storage read must not break normal Harper proofreading.
+    if (pending === replacementRules) replacementRules = null;
+    return response;
+  }
+  if (pending !== replacementRules) return { type: "harper:stale", requestId: message.requestId };
+  if (!rules.length) return response;
+  return { ...response, corrections: withReplacements(message.text, response.corrections, rules) };
 }
 
 const BOOTSTRAP_JS = "page/content/bootstrap.js";
@@ -552,6 +570,10 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
     return;
   }
   if (area !== "sync") return;
+  if (replacementsChanged(changes, area)) {
+    replacementRules = null;
+    await broadcastPageStorage({ type: PAGE_REPLACEMENTS_CHANGED });
+  }
   if (changes[SITE_PREFERENCES_KEY]) {
     const next = normalizeSitePreferences(changes[SITE_PREFERENCES_KEY].newValue);
     sitePreferences = next;

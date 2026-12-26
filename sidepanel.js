@@ -8,6 +8,8 @@ import {
   applyCorrections, candidateWord, countAppliedCorrections, createMatcher,
   filterCorrections, isEligible,
 } from "./lib/dictionary.js";
+import { onReplacementsChanged } from "./lib/replacements-store.js";
+import { prioritizeReplacements } from "./lib/replacements.js";
 import { developerView } from "./lib/developer-mode.js";
 import { addWord, loadDictionary, onDictionaryChanged } from "./lib/dictionary-store.js";
 import {
@@ -171,7 +173,8 @@ async function runProofread() {
     }
     const corrections = await batch.lint(view?.text ?? text);
     if (!batch.isCurrent() || corrections == null) return;
-    renderResult(text, { corrections: view ? corrections.filter(view.allows) : corrections });
+    const allowed = view ? corrections.filter(view.allows) : corrections;
+    renderResult(text, { corrections: prioritizeReplacements(text, allowed) });
   } finally {
     req.release();
   }
@@ -667,6 +670,7 @@ els.developerMode.addEventListener("change", async () => {
     els.developerMode.checked = enabled;
     refreshNoteProofing();
   });
+  onReplacementsChanged(refreshNoteProofing);
   els.proofingDialect.value = (await loadProofingSettings()).dialect;
   onProofingSettingsChanged(({ dialect }) => {
     render.hidePopup(); // Old popup indices must not address the refreshed result.

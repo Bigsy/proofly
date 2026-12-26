@@ -1374,3 +1374,18 @@ describe("Developer mode", () => {
     expect(field().value).toBe(prefix + "I saw it.");
   });
 });
+
+it("replays a Developer mode change while the site's content module was loading", async () => {
+  const mock = mockWith();
+  const mod = await loadContentPage({ mock });
+  const pending = [{
+    type: PAGE_SITE_PREFERENCE_CHANGED, pattern: "http://localhost/*", developerMode: true,
+  }];
+  expect(mod.restartProoflyPage(false, pending)).toBe(true);
+  focusField();
+  typeInField("Use `blue sky` or blue sky.");
+  await tick(1100);
+  expect(mock.ledger.instances[0].proofreadCalls[0].match(/blue sky/g)).toHaveLength(1);
+  expect(mod.restartProoflyPage(false, [{ type: "proofly:teardown", pattern: "http://localhost/*" }]))
+    .toBe(false);
+});

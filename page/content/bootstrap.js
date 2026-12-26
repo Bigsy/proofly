@@ -19,15 +19,23 @@
 (async () => {
   if (window.__prooflyPageLoaded || window.__prooflyPageLoading) return;
   window.__prooflyPageLoading = true;
+  // An enabled site can change level or lose access between the guard's
+  // storage read and the module installing its permanent listener.
+  const pending = [];
+  const collect = (message) => {
+    if (message?.type === "proofly:page-storage:site-preference-changed"
+      || message?.type === "proofly:teardown") pending.push(message);
+  };
+  chrome.runtime.onMessage.addListener(collect);
   try {
     const response = await chrome.runtime.sendMessage({ type: "proofly:site-guard" });
     if (response?.allowed !== true) return;
     const module = await import(chrome.runtime.getURL("page/content/index.js"));
-    module.restartProoflyPage(response.developerMode);
-    window.__prooflyPageLoaded = true;
+    window.__prooflyPageLoaded = module.restartProoflyPage(response.developerMode, pending);
   } catch {
     // An invalidated extension or a failed import leaves the frame inert.
   } finally {
+    chrome.runtime.onMessage.removeListener(collect);
     window.__prooflyPageLoading = false;
   }
 })();

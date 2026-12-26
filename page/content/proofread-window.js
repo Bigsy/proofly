@@ -1,4 +1,5 @@
 import { applyCorrections } from "../../lib/dictionary.js";
+import { CUSTOM_REPLACEMENT } from "../../lib/replacements.js";
 import { MAX_EDITOR_CODE_UNITS } from "./constants.js";
 
 export const WINDOW_SENTENCE_OVERSHOOT_CODE_UNITS = 500;
@@ -190,6 +191,11 @@ function assignTrustedRanges(windows, source) {
 
 function correctionWithinTrustedRange(correction, win) {
   if (!Number.isInteger(win?.trustedStart) || !Number.isInteger(win?.trustedEnd)) return true;
+  // A literal rule is shorter than half the window overlap. The window
+  // owning its start has the whole phrase, even if its end crosses the seam.
+  if (correction.source === CUSTOM_REPLACEMENT) {
+    return correction.startIndex >= win.trustedStart && correction.startIndex < win.trustedEnd;
+  }
   if (correction.startIndex === correction.endIndex) {
     return correction.startIndex >= win.trustedStart
       && (correction.startIndex < win.trustedEnd
