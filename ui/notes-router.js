@@ -20,11 +20,13 @@ export function initNotesRouter({
   onDocOpened,       // auto-proofread whatever doc is now open
   updateCharCount,
   onSaved,           // schedule a sync after a real save
+  onSaveError,       // surface a failed save while keeping the editor open
   renderList,        // (index) => render the library cards
 }) {
   let current = null;
   let lastSavedBody = "";
   let saveTimer = null;
+  let saveTail = Promise.resolve();
   let navigating = false;
 
   const editorDirty = () => !!current && els.editor.value !== lastSavedBody;
@@ -43,18 +45,35 @@ export function initNotesRouter({
   // blank is discarded; an EXISTING note emptied to blank is saved (stays as
   // an empty "Untitled note"). saveNote bumps updatedAt, so opening alone —
   // which never changes the body — never reorders the library.
-  async function flushSave() {
-    clearTimeout(saveTimer);
-    if (!current) return;
-    const body = els.editor.value;
-    if (body === lastSavedBody) return;
-    if (!current.persisted && !body.trim()) return;
-    try {
-      await store.saveNote({ id: current.id, body, createdAt: current.createdAt });
-      current.persisted = true;
+  async function saveUntilClean() {
+    // An edit (even a reversion) can arrive while persistence is pending.
+    // Compare against the exact body just written before allowing navigation.
+    while (editorDirty()) {
+      const note = current;
+      const body = els.editor.value;
+      if (!note.persisted && !body.trim()) break;
+      try {
+        const saved = await store.saveNote({ id: note.id, body, createdAt: note.createdAt });
+        if (saved === null) throw new Error("Storage is unavailable.");
+      } catch (error) {
+        // Even a reversion needs a retry if the body write succeeded but
+        // updating the card failed. Until then no disk snapshot is certain.
+        lastSavedBody = null;
+        onSaveError?.(error);
+        return false;
+      }
+      if (current !== note) return false;
+      note.persisted = true;
       lastSavedBody = body;
       onSaved?.();
-    } catch { /* best-effort: a storage hiccup must not break the editor */ }
+    }
+    return true;
+  }
+
+  function flushSave() {
+    clearTimeout(saveTimer);
+    saveTail = saveTail.then(saveUntilClean, saveUntilClean);
+    return saveTail;
   }
 
   // ---------- view transitions ----------
@@ -116,13 +135,19 @@ export function initNotesRouter({
   // The sync scheduler pulled a fresh body for the OPEN note: refresh the
   // editor from storage without a navigation (the view doesn't change).
   async function reloadOpenNote(id) {
+    if (current?.id !== id || editorDirty()) return false;
+    const open = current;
+    const snapshot = lastSavedBody;
     const note = await store.getNote(id);
-    if (!note) return;
+    // A sync fetch can resolve after the user has navigated or typed. Never
+    // apply that old note to the newly-open document.
+    if (!note || current !== open || lastSavedBody !== snapshot || editorDirty()) return false;
     els.editor.value = note.body ?? "";
     lastSavedBody = els.editor.value;
     updateCharCount();
     onResetResults();
     onDocOpened();
+    return true;
   }
 
   // Navigation is serialized: each transition flushes the pending save first,
@@ -131,8 +156,9 @@ export function initNotesRouter({
     if (navigating) return;
     navigating = true;
     try {
-      await flushSave();
+      if (!await flushSave()) return false;
       await action();
+      return true;
     } finally {
       navigating = false;
     }

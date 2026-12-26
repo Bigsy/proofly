@@ -15,23 +15,49 @@
 // sorted (updatedAt desc, id desc) by listIndex, and the search reads it as-is,
 // so what a search sees is always the on-disk state (Back flushes the save).
 
-import { compareByRecency, formatRelative, groupByRecency, matchesQuery } from "../lib/notes.js";
+import { formatRelative, groupByRecency, matchingExcerpt, matchesQuery } from "../lib/notes.js";
 
-export function initLibrary({ els, onOpen, onNew, onDelete, onExport }) {
+export function initLibrary({ els, listNotes, onOpen, onNew, onDelete, onExport }) {
   let currentIndex = []; // last index handed to render()
   let query = "";        // current search text
   let menuId = null;     // id of the card whose "…" menu is open (or null)
   let menuEl = null;     // the open menu element
+  let bodies = null;
+  let loading = null;
+
+  // Fetch once per search, only if the short previews leave some notes out.
+  // Dropping the promise on clear/refresh also invalidates any late response.
+  function search() {
+    const searching = !!query.trim();
+    if (!searching) bodies = loading = null;
+    const matches = [];
+    for (const entry of currentIndex) {
+      if (matchesQuery(entry, query)) {
+        matches.push(entry);
+      } else if (bodies?.has(entry.id)) {
+        const snippet = matchingExcerpt(bodies.get(entry.id), query);
+        if (snippet) matches.push({ ...entry, snippet });
+      }
+    }
+    draw(matches, searching);
+    if (matches.length === currentIndex.length || bodies || loading) return;
+    const request = loading = listNotes();
+    request.then((notes) => {
+      if (request !== loading) return;
+      loading = null;
+      bodies = new Map(notes.map(({ id, body }) => [id, body]));
+      search();
+    }, () => {
+      if (request === loading) loading = null;
+    });
+  }
 
   // Re-render the list from `currentIndex`, applying the live search filter.
   // While searching, grouping is bypassed (a flat, recency-sorted list).
-  function draw() {
+  function draw(matches, searching) {
     closeMenu();
     const list = els.docList;
     list.textContent = "";
-
-    const matches = currentIndex.filter((e) => matchesQuery(e, query));
-    const searching = !!query.trim();
 
     if (!matches.length) {
       els.docEmpty.hidden = false;
@@ -43,7 +69,7 @@ export function initLibrary({ els, onOpen, onNew, onDelete, onExport }) {
     els.docEmpty.hidden = true;
 
     const groups = searching
-      ? [{ label: null, notes: [...matches].sort(compareByRecency) }]
+      ? [{ label: null, notes: matches }]
       : groupByRecency(matches, Date.now());
 
     for (const group of groups) {
@@ -112,7 +138,10 @@ export function initLibrary({ els, onOpen, onNew, onDelete, onExport }) {
 
   // ---------- the "…" menu (Export / Delete) ----------
   function closeMenu() {
-    if (menuEl) menuEl.remove();
+    if (menuEl) {
+      menuEl.parentElement?.querySelector(".doc-card__menu-btn")?.setAttribute("aria-expanded", "false");
+      menuEl.remove();
+    }
     menuEl = null;
     menuId = null;
   }
@@ -156,7 +185,7 @@ export function initLibrary({ els, onOpen, onNew, onDelete, onExport }) {
         return;
       }
       closeMenu();
-      onDelete(id);
+      onDelete(id, currentIndex.find((entry) => entry.id === id)?.updatedAt);
     });
 
     menu.append(exportBtn, del);
@@ -166,7 +195,7 @@ export function initLibrary({ els, onOpen, onNew, onDelete, onExport }) {
   // ---------- wiring ----------
   els.docSearch.addEventListener("input", () => {
     query = els.docSearch.value;
-    draw();
+    search();
   });
   els.newDocBtn.addEventListener("click", onNew);
 
@@ -184,7 +213,8 @@ export function initLibrary({ els, onOpen, onNew, onDelete, onExport }) {
   return {
     render(index) {
       currentIndex = Array.isArray(index) ? index : [];
-      draw();
+      bodies = loading = null;
+      search();
     },
   };
 }

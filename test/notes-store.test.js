@@ -3,13 +3,14 @@
 // benign, the deterministic sorted index, the derived index entries, the
 // missing-chrome no-ops, and the invisible-orphan-body guarantee.
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   SCHEMA_VERSION,
   deleteNote,
   getNote,
   listIndex,
   listNotes,
+  loadTrash,
   mergeNotes,
   newId,
   replaceAllNotes,
@@ -43,7 +44,7 @@ function installLocal(initial = {}) {
     },
   };
   globalThis.chrome = { storage: { local } };
-  return { data, ops };
+  return { data, ops, local };
 }
 
 afterEach(() => { delete globalThis.chrome; });
@@ -86,6 +87,61 @@ describe("saveNote", () => {
     expect(index[0].title).toBe("second");
     expect((await getNote("n1")).body).toBe("second");
   });
+
+  it("serializes mutations with the extension-wide Web Lock", async () => {
+    const { local } = installLocal();
+    const names = [];
+    let tail = Promise.resolve();
+    vi.stubGlobal("navigator", {
+      locks: {
+        request(name, _options, work) {
+          names.push(name);
+          const previous = tail;
+          let release;
+          tail = new Promise((resolve) => { release = resolve; });
+          return previous.then(async () => {
+            try { return await work(); } finally { release(); }
+          });
+        },
+      },
+    });
+    try {
+      await Promise.all([
+        saveNote({ id: "a", body: "A" }, 1),
+        saveNote({ id: "b", body: "B" }, 2),
+      ]);
+      expect(names).toEqual(["proofly-notes-store", "proofly-notes-store"]);
+      expect((await listIndex()).map((entry) => entry.id).sort()).toEqual(["a", "b"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(local).toBeDefined();
+  });
+
+  it("does not publish an empty index when reading the index fails", async () => {
+    const { data, local } = installLocal();
+    await saveNote({ id: "old", body: "Old" }, 1);
+    const previous = structuredClone(data.noteIndex);
+    local.get = async (key) => {
+      if (key === "noteIndex") throw new Error("temporary storage failure");
+      return key == null ? structuredClone(data) : key in data ? { [key]: structuredClone(data[key]) } : {};
+    };
+    await expect(saveNote({ id: "new", body: "New" }, 2)).rejects.toThrow("notes index");
+    expect(data.noteIndex).toEqual(previous);
+    expect(data["note:new"]).toBeUndefined();
+  });
+
+  it("rejects a sync save when the expected version is stale", async () => {
+    const { data } = installLocal();
+    await saveNote({ id: "n1", body: "current" }, 20);
+    await expect(saveNote(
+      { id: "n1", body: "remote" },
+      30,
+      { expectedUpdatedAt: 10 },
+    )).rejects.toMatchObject({ code: "note_version_conflict", actualUpdatedAt: 20 });
+    expect(data["note:n1"].body).toBe("current");
+    expect((await listIndex())[0].updatedAt).toBe(20);
+  });
 });
 
 describe("deleteNote", () => {
@@ -101,6 +157,28 @@ describe("deleteNote", () => {
     ]);
     expect(await listIndex()).toEqual([]);
     expect(await getNote("n1")).toBeNull();
+  });
+
+  it("leaves the note intact when reading the index fails", async () => {
+    const { data, local } = installLocal();
+    await saveNote({ id: "n1", body: "keep me" }, 1);
+    const previous = structuredClone(data.noteIndex);
+    local.get = async (key) => {
+      if (key === "noteIndex") throw new Error("temporary storage failure");
+      return key == null ? structuredClone(data) : key in data ? { [key]: structuredClone(data[key]) } : {};
+    };
+    await expect(deleteNote("n1")).rejects.toThrow("notes index");
+    expect(data.noteIndex).toEqual(previous);
+    expect(data["note:n1"]).toBeDefined();
+  });
+
+  it("rejects a sync delete when the expected version is stale", async () => {
+    const { data } = installLocal();
+    await saveNote({ id: "n1", body: "keep me" }, 20);
+    await expect(deleteNote("n1", { expectedUpdatedAt: 10 }))
+      .rejects.toMatchObject({ code: "note_version_conflict", actualUpdatedAt: 20 });
+    expect(data["note:n1"]).toBeDefined();
+    expect((await listIndex())[0].id).toBe("n1");
   });
 });
 
@@ -124,6 +202,23 @@ describe("replaceAllNotes", () => {
     expect(data.noteIndex).toEqual([
       { id: "new", title: "New title", snippet: "New body", updatedAt: 200 },
     ]);
+  });
+
+  it("does not replace the library when the preflight read fails", async () => {
+    const { data, local } = installLocal();
+    await saveNote({ id: "old", body: "Old" }, 100);
+    const previousIndex = structuredClone(data.noteIndex);
+    const previousBody = structuredClone(data["note:old"]);
+    local.get = async (key) => {
+      if (key == null) throw new Error("temporary storage failure");
+      return key in data ? { [key]: structuredClone(data[key]) } : {};
+    };
+    await expect(replaceAllNotes([
+      { id: "new", body: "New", createdAt: 20, updatedAt: 200 },
+    ])).rejects.toThrow("temporary storage failure");
+    expect(data.noteIndex).toEqual(previousIndex);
+    expect(data["note:old"]).toEqual(previousBody);
+    expect(data["note:new"]).toBeUndefined();
   });
 });
 
@@ -218,5 +313,28 @@ describe("mergeNotes", () => {
     const { ops } = installLocal();
     expect(await mergeNotes([])).toEqual([]);
     expect(ops).toEqual([]);
+  });
+});
+
+describe("local Trash and synced deletion", () => {
+  it("expires deleted copies after 30 days and excludes them from exports", async () => {
+    const { data } = installLocal({ keepDeletedNotes: true });
+    await saveNote({ id: "old", body: "Old" }, 1);
+    await deleteNote("old", { deletedAt: 10 });
+    expect(await listNotes()).toEqual([]);
+    const expiry = 10 + 30 * 24 * 60 * 60 * 1000;
+    expect((await loadTrash(expiry - 1)).entries).toHaveLength(1);
+    expect((await loadTrash(expiry)).entries).toEqual([]);
+    expect(data.noteTrash).toEqual([]);
+  });
+
+  it("records no tombstone or trash item when index removal fails", async () => {
+    const { data, local } = installLocal({ keepDeletedNotes: true });
+    await saveNote({ id: "a", body: "Keep" }, 1);
+    local.set = async () => { throw new Error("write failed"); };
+    await expect(deleteNote("a", { deletedAt: 10 })).rejects.toThrow("write failed");
+    expect(data.syncState).toBeUndefined();
+    expect(data.noteTrash).toBeUndefined();
+    expect(await getNote("a")).toMatchObject({ body: "Keep" });
   });
 });

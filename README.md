@@ -38,15 +38,27 @@ is enabled.
   Harper is offering advice rather than an edit. Works on plain `<textarea>`s, text
   `<input>`s, and simple `contenteditable` textbox editors such as Slack's
   message composer.
+  On an enabled site, use **Proofreading level** in the toolbar menu to show
+  **All suggestions**, **Essentials** (spelling, grammar and punctuation) or
+  **Spelling only**. These filters apply to the suggestions your global
+  rules allow. They sync through Chrome and leave the notes editor unchanged.
   Off everywhere by default — see
   [Proofread on any website](#proofread-on-any-website-per-site-opt-in) below.
 - **Notes library ("Docs")** — Proofly is multi-note. The first thing you see is
   a library of saved notes (title, snippet, "Edited X ago", and a per-card "…"
   menu); opening one — or starting a new one — drops you into the editor with a
   **back arrow** to return. Notes **auto-save** as you type (and on Back), and the
-  library supports **search** and **Export** (`.txt`). With no stored notes,
+  library supports **full-text search** and **Export** (`.txt`). Search
+  checks titles and previews first, then shows excerpts for matches deeper
+  in the text. If saving fails, Proofly keeps your draft open for retry.
+  With no stored notes,
   Proofly skips the library and opens a blank editor. Notes live on-device in
   `chrome.storage.local` unless you enable optional GitHub sync.
+- **Trash** — in Docs, open **Trash** and turn on **Keep deleted notes here
+  for 30 days** to retain notes you delete in this browser. This is off by
+  default. Restore creates a new note, which syncs like any other note.
+  Erase permanently removes a copy from Trash. Turning retention off affects
+  future deletions. Trash is local and excluded from exports and sync.
 - **Optional notes sync** — sync the Docs library between computers through a
   GitHub repository you control. Use a private repo and a fine-grained token scoped to
   that one repo with **Contents: read/write**. No OAuth, no extra extension
@@ -90,8 +102,11 @@ is enabled.
   to American), or choose American, British, Australian, Canadian, or Indian.
 - **Rewrite (tone) dropdown** — rewrites the whole editor text with Chrome's
   **Rewriter API**, powered by its on-device Gemini Nano model: _More formal_,
-  _More casual_, _Shorter_, _Longer_. There's no preview step — the text is
-  replaced optimistically and an **Undo** toast (plus ⌘Z) is the safety net.
+  _More casual_, _Shorter_, _Longer_. By default Rewrite replaces the text
+  immediately. Turn on **Preview rewrites before applying** in the dropdown
+  to compare the original and suggestion first. Changed words are highlighted
+  for shorter texts. Choose **Accept rewrite** to apply it or **Reject** (Esc)
+  to keep the original. Accepted rewrites support **Undo** (⌘Z or Ctrl+Z).
   Gemini Nano is not used for proofreading or spelling.
   The dropdown only appears when the flag-gated Rewriter API is present and
   available (see Setup below); on builds without it, Proofly simply doesn't

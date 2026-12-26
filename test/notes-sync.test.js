@@ -1,12 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { saveNote } from "../lib/notes-store.js";
+import { deleteNote, saveNote } from "../lib/notes-store.js";
 import {
   inspectSyncRecovery,
   loadRecoveryBackup,
   loadSyncState,
   planSync,
   recoverNotesSync,
-  recordTombstone,
   runSync,
   saveSyncState,
   serializeRemoteIndex,
@@ -96,7 +95,8 @@ describe("planSync", () => {
 describe("sync state helpers", () => {
   it("records tombstones in chrome.storage.local", async () => {
     installChromeStorageStub();
-    await recordTombstone("n1", 123);
+    await saveNote({ id: "n1", body: "A" }, 10);
+    await deleteNote("n1", { deletedAt: 123 });
     expect((await loadSyncState()).tombstones).toEqual({ n1: 123 });
   });
 });
@@ -130,6 +130,75 @@ describe("runSync", () => {
     expect(stored.noteIndex[0]).toMatchObject({ id: "n1", updatedAt: 77 });
     expect(client.putFile).not.toHaveBeenCalled();
     expect((await loadSyncState()).synced.n1).toEqual({ updatedAt: 77, sha: "note-sha" });
+  });
+
+  it("fails closed on a malformed remote index", async () => {
+    installChromeStorageStub();
+    const client = {
+      validate: privateRepo,
+      getFile: vi.fn(async () => ({ sha: "bad", content: "{not-json" })),
+      putFile: vi.fn(),
+      deleteFile: vi.fn(),
+    };
+
+    await expect(runSync({
+      settings: { owner: "me", repo: "proofly-notes", token: "tok", branch: "main" },
+      client,
+      now: () => now,
+    })).rejects.toThrow("index.json is not valid JSON");
+    expect(client.putFile).not.toHaveBeenCalled();
+  });
+
+  it("does not report a missing remote body as a successful pull", async () => {
+    installChromeStorageStub();
+    const client = {
+      validate: privateRepo,
+      getFile: vi.fn(async (path) => path === "index.json"
+        ? { sha: "index", content: serializeRemoteIndex([entry("n1", 20)]) }
+        : null),
+      putFile: vi.fn(),
+      deleteFile: vi.fn(),
+    };
+
+    await expect(runSync({
+      settings: { owner: "me", repo: "proofly-notes", token: "tok", branch: "main" },
+      client,
+      now: () => now,
+    })).rejects.toThrow("missing the note body");
+    expect((await loadSyncState()).lastSyncAt).toBeUndefined();
+    expect((await loadSyncState()).synced.n1).toBeUndefined();
+  });
+
+  it("keeps a local edit made while a remote body is in flight", async () => {
+    installChromeStorageStub();
+    await saveSyncState({ synced: { n1: { updatedAt: 10, sha: "base" } }, tombstones: {} });
+    await saveNote({ id: "n1", body: "Local base", createdAt: 1 }, 10);
+    let edited = false;
+    const client = {
+      validate: privateRepo,
+      getFile: vi.fn(async (path) => {
+        if (path === "index.json") return { sha: "index", content: serializeRemoteIndex([entry("n1", 20)]) };
+        if (!edited) {
+          edited = true;
+          await saveNote({ id: "n1", body: "Local edit during sync", createdAt: 1 }, 30);
+        }
+        return { sha: "remote", content: JSON.stringify({
+          id: "n1", body: "Remote edit", createdAt: 1, updatedAt: 20,
+        }) };
+      }),
+      putFile: vi.fn(),
+      deleteFile: vi.fn(),
+    };
+
+    const result = await runSync({
+      settings: { owner: "me", repo: "proofly-notes", token: "tok", branch: "main" },
+      client,
+      now: () => now,
+    });
+
+    expect(result).toMatchObject({ changedLocal: false, pulledIds: [], skippedPulls: ["n1"] });
+    expect((await globalThis.chrome.storage.local.get("note:n1"))["note:n1"])
+      .toMatchObject({ body: "Local edit during sync", updatedAt: 30 });
   });
 
   it("pushes local notes, then writes the remote index last", async () => {
@@ -214,6 +283,9 @@ describe("runSync", () => {
           return indexConflicted
             ? { sha: "index-2", content: serializeRemoteIndex([entry("other", 50)]) }
             : { sha: "index-1", content: serializeRemoteIndex([entry("n1", 40)]) };
+        }
+        if (path === "notes/other.json") {
+          return { sha: "other", content: JSON.stringify({ id: "other", body: "Other", updatedAt: 50 }) };
         }
         return null;
       }),
@@ -408,7 +480,7 @@ describe("runSync", () => {
           return { sha: "index-sha", content: serializeRemoteIndex([entry("n1", 20)]) };
         }
         if (path === "notes/n1.json") {
-          return { sha: "note-sha", content: JSON.stringify({ id: "n1", body: "Remote edit", createdAt: 1, updatedAt: 20 }) };
+          return { sha: "current-sha", content: JSON.stringify({ id: "n1", body: "Remote edit", createdAt: 1, updatedAt: 20 }) };
         }
         return null;
       }),
@@ -426,6 +498,11 @@ describe("runSync", () => {
     const stored = await globalThis.chrome.storage.local.get(["note:n1", "note:copy-2"]);
     expect(stored["note:n1"]).toMatchObject({ body: "Local edit" });
     expect(stored["note:copy-2"]).toMatchObject({ body: "(conflict) Remote edit", updatedAt: 20 });
+    expect(client.putFile).toHaveBeenCalledWith(
+      "notes/n1.json",
+      expect.any(String),
+      expect.objectContaining({ sha: "current-sha" }),
+    );
   });
 
   it("skips the conflict copy when both sides converged on identical bodies", async () => {
@@ -480,6 +557,65 @@ describe("runSync", () => {
 
     expect(client.getFile).toHaveBeenCalledTimes(2);
     expect(client.putFile).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not duplicate a conflict copy when a note PUT retries", async () => {
+    installChromeStorageStub();
+    await saveSyncState({ synced: { n1: { updatedAt: 10, sha: "old" } }, tombstones: {} });
+    await saveNote({ id: "n1", body: "Local edit", createdAt: 1 }, 30);
+    let first = true;
+    const client = {
+      validate: privateRepo,
+      getFile: vi.fn(async (path) => {
+        if (path === "index.json") return { sha: "index", content: serializeRemoteIndex([entry("n1", 20)]) };
+        if (path === "notes/n1.json") return {
+          sha: "current", content: JSON.stringify({ id: "n1", body: "Remote edit", createdAt: 1, updatedAt: 20 }),
+        };
+        return null;
+      }),
+      putFile: vi.fn(async (path) => {
+        if (path === "notes/n1.json" && first) {
+          first = false;
+          throw Object.assign(new Error("conflict"), { retryableConflict: true });
+        }
+        return { sha: `${path}-sha` };
+      }),
+      deleteFile: vi.fn(),
+    };
+
+    await runSync({
+      settings: { owner: "me", repo: "proofly-notes", token: "tok", branch: "main" },
+      client,
+      newId: () => "copy-1",
+      now: () => now,
+    });
+
+    const data = await globalThis.chrome.storage.local.get(null);
+    expect(data["note:copy-1"]).toMatchObject({ body: "(conflict) Remote edit" });
+    expect(Object.keys(data).filter((key) => key.startsWith("note:copy-"))).toHaveLength(1);
+  });
+
+  it("retains a tombstone when the remote index write fails", async () => {
+    installChromeStorageStub();
+    await saveSyncState({
+      synced: { n1: { updatedAt: 40, sha: "note-sha" } },
+      tombstones: { n1: 50 },
+    });
+    const client = {
+      validate: privateRepo,
+      getFile: vi.fn(async (path) => path === "index.json"
+        ? { sha: "index", content: serializeRemoteIndex([entry("n1", 40)]) }
+        : null),
+      deleteFile: vi.fn(async () => null),
+      putFile: vi.fn(async () => { throw new Error("index write failed"); }),
+    };
+
+    await expect(runSync({
+      settings: { owner: "me", repo: "proofly-notes", token: "tok", branch: "main" },
+      client,
+      now: () => now,
+    })).rejects.toThrow("index write failed");
+    expect((await loadSyncState()).tombstones.n1).toBe(50);
   });
 });
 
@@ -710,5 +846,80 @@ describe("sync recovery", () => {
       reason: "recovery-in-progress",
     });
     expect(client.getFile).not.toHaveBeenCalled();
+  });
+});
+
+describe("concurrent changes and recovery safeguards", () => {
+  const settings = { owner: "me", repo: "notes", branch: "main", token: "fake" };
+
+  it.each(["edit", "delete", "dirty"])("protects a local %s during the remote request", async (change) => {
+    const { storage } = installChromeStorageStub();
+    await saveNote({ id: "a", body: "original" }, 10);
+    await saveSyncState({ synced: { a: { updatedAt: 10, sha: "base" } } });
+    let dirty = false;
+    const client = {
+      validate: privateRepo,
+      async getFile(path) {
+        if (path === "index.json") {
+          if (change === "edit") await saveNote({ id: "a", body: "new local" }, 30);
+          if (change === "delete") await deleteNote("a", { deletedAt: 30 });
+          return { sha: "index", content: serializeRemoteIndex([entry("a", 20)]) };
+        }
+        dirty = change === "dirty";
+        return { sha: "remote", content: JSON.stringify({ id: "a", updatedAt: 20, body: "remote" }) };
+      },
+    };
+    const result = await runSync({ settings, client, skipPullIds: () => dirty ? ["a"] : [] });
+    expect(result).toMatchObject({ pulledIds: [], skippedPulls: ["a"] });
+    const saved = await storage.local.get(null);
+    if (change === "delete") {
+      expect(saved["note:a"]).toBeUndefined();
+      expect(saved.syncState.tombstones.a).toBe(30);
+    } else {
+      expect(saved["note:a"].body).toBe(change === "edit" ? "new local" : "original");
+    }
+  });
+
+  it.each([null, "", "{", '{"notes":[null]}', '{"schemaVersion":99,"notes":[]}'])(
+    "does not clear local notes when the recovery index is missing or invalid (%s)", async (content) => {
+      const { storage } = installChromeStorageStub();
+      await saveNote({ id: "a", body: "Keep" }, 10);
+      const client = { validate: privateRepo, getFile: async () => content === null ? null : { content } };
+      await expect(recoverNotesSync("remote", { settings, client })).rejects.toThrow(/index.json/);
+      expect((await storage.local.get("note:a"))["note:a"].body).toBe("Keep");
+    });
+
+  it("does not replace a library edited after the recovery snapshot", async () => {
+    const { storage } = installChromeStorageStub();
+    await saveNote({ id: "a", body: "old" }, 10);
+    const client = {
+      validate: privateRepo,
+      async getFile() {
+        await saveNote({ id: "a", body: "keep" }, 20);
+        return { sha: "i", content: serializeRemoteIndex([]) };
+      },
+    };
+    await expect(recoverNotesSync("remote", { settings, client })).rejects.toThrow(/changed/);
+    expect((await storage.local.get("note:a"))["note:a"].body).toBe("keep");
+  });
+
+  it("publishes the tombstone first and retries interrupted body cleanup", async () => {
+    installChromeStorageStub();
+    await saveSyncState({ synced: { a: { updatedAt: 10, sha: "old" } }, tombstones: { a: 20 } });
+    let content = serializeRemoteIndex([entry("a", 10)]);
+    const client = {
+      validate: privateRepo,
+      getFile: async (path) => path === "index.json" ? { sha: "ix", content }
+        : { sha: "old", content: JSON.stringify({ id: "a", body: "original", updatedAt: 10 }) },
+      putFile: vi.fn(async (_, next) => { content = next; return { sha: "new" }; }),
+      deleteFile: vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(null),
+    };
+    const deps = { settings, client, now: () => 30 };
+    await expect(runSync(deps)).rejects.toThrow("offline");
+    expect(JSON.parse(content).notes).toEqual([{ id: "a", deleted: true, updatedAt: 20 }]);
+    expect((await loadSyncState()).tombstones.a).toBe(20);
+    await expect(runSync(deps)).resolves.toMatchObject({ deletedRemote: 1 });
+    expect(client.putFile).toHaveBeenCalledOnce();
+    expect((await loadSyncState()).tombstones).toEqual({});
   });
 });

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EDITOR_ADAPTER_FLAGS_KEY } from "../page/content/adapter-flags.js";
 import { MAX_EDITOR_CODE_UNITS } from "../page/content/constants.js";
 import { loadDictionary } from "../lib/dictionary-store.js";
+import { PAGE_SITE_PREFERENCE_CHANGED } from "../lib/storage-broker.js";
 import { createMockProofreader } from "./helpers/mock-proofreader.js";
 import {
   blurField, clickFieldAt, compositionEnd, compositionStart, field, focusField, host,
@@ -1292,6 +1293,25 @@ describe("dialect changes", () => {
   });
 });
 
+describe("per-site preference changes", () => {
+  it("clears visible results and re-lints the active field immediately", async () => {
+    const mock = mockWith(seenFixture, seenFixture);
+    await loadContentPage({ mock });
+    stubFieldGeometry();
+    stubRangeRects([{ left: 10, top: 40, width: 60, height: 16 }]);
+    focusField();
+    typeInField(BAD);
+    await tick(1100);
+    expect(squiggleBoxes()).toHaveLength(1);
+
+    const listener = globalThis.chrome.runtime.onMessage.addListener.mock.calls.at(-1)?.[0];
+    listener({ type: PAGE_SITE_PREFERENCE_CHANGED, pattern: "http://localhost/*" });
+    expect(squiggleBoxes()).toHaveLength(0);
+    await tick(1100);
+    expect(mock.ledger.instances).toHaveLength(2);
+  });
+});
+
 describe("teardown", () => {
   it("removes the shadow host and goes inert", async () => {
     const mock = mockWith(seenFixture);
@@ -1308,5 +1328,22 @@ describe("teardown", () => {
     typeInField("I seen it again.");
     await tick(5000);
     expect(mock.ledger.instances.length).toBe(1); // nothing new after teardown
+  });
+
+  it("responds to a matching service-worker teardown message and unregisters it", async () => {
+    const mock = mockWith(seenFixture);
+    await loadContentPage({ mock });
+    stubFieldGeometry();
+    stubRangeRects([{ left: 10, top: 40, width: 60, height: 16 }]);
+    focusField();
+    typeInField(BAD);
+    await tick(1100);
+    expect(host()).not.toBe(null);
+
+    const listener = globalThis.chrome.runtime.onMessage.addListener.mock.calls.at(-1)?.[0];
+    expect(listener).toEqual(expect.any(Function));
+    listener({ type: "proofly:teardown", pattern: "http://localhost/*" });
+    expect(host()).toBe(null);
+    expect(globalThis.chrome.runtime.onMessage.removeListener).toHaveBeenCalledWith(listener);
   });
 });

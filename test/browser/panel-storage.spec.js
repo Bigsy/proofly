@@ -1,0 +1,157 @@
+// End-to-end notes-shell checks in a fresh Chromium profile. This deliberately
+// uses two real extension pages so chrome.storage.local locking is exercised
+// across renderer contexts instead of through a mocked storage implementation.
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium, expect, test } from "@playwright/test";
+
+const extensionRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const channel = process.env.PROOFLY_BROWSER_CHANNEL || "chrome-beta";
+
+let context;
+let extensionId;
+
+test.setTimeout(60_000);
+
+test.beforeAll(async () => {
+  context = await chromium.launchPersistentContext("", {
+    channel,
+    headless: true,
+    ignoreDefaultArgs: [
+      "--disable-extensions",
+      "--disable-component-extensions-with-background-pages",
+      "--use-mock-keychain",
+    ],
+  });
+  const cdp = await context.browser().newBrowserCDPSession();
+  ({ id: extensionId } = await cdp.send("Extensions.loadUnpacked", { path: extensionRoot }));
+  expect(extensionId).toMatch(/^[a-p]{32}$/);
+});
+
+test.afterAll(async () => {
+  await context?.close();
+});
+
+async function openPanel() {
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+  await expect(page.locator("#statusText")).toHaveText("Ready", { timeout: 10_000 });
+  return page;
+}
+
+async function seedNotes(page, notes) {
+  const index = notes.map(({ id, body, updatedAt }) => ({
+    id,
+    title: body.split(/\r?\n/, 1)[0],
+    snippet: "",
+    updatedAt,
+  }));
+  await page.evaluate(async ({ notes: records, index: noteIndex }) => {
+    const values = Object.fromEntries(records.map((note) => [`note:${note.id}`, note]));
+    await chrome.storage.local.set({ ...values, noteIndex, schemaVersion: 1 });
+  }, { notes, index });
+}
+
+test("full-text search, Trash restore, reload, and cross-tab writes survive", async () => {
+  const first = await openPanel();
+  const now = Date.now();
+  await seedNotes(first, [
+    { id: "deep", body: `Deep title\n${"ordinary ".repeat(30)}needle-in-the-body`, createdAt: now - 3, updatedAt: now - 3 },
+    { id: "alpha", body: "Alpha title\nfirst body", createdAt: now - 2, updatedAt: now - 2 },
+    { id: "beta", body: "Beta title\nsecond body", createdAt: now - 1, updatedAt: now - 1 },
+  ]);
+  await first.reload();
+  await expect(first.locator(".doc-card")).toHaveCount(3);
+
+  // The search term is outside the derived title and short index snippet.
+  await first.locator("#docSearch").fill("needle-in-the-body");
+  await expect(first.locator(".doc-card")).toHaveCount(1);
+  await expect(first.locator(".doc-card[data-id='deep']")).toContainText("needle-in-the-body");
+
+  // Enable optional Trash, delete one note through the real menu, then restore
+  // it from the same profile.
+  await first.locator("#docSearch").fill("");
+  await first.locator("#trash").locator("summary").click();
+  await expect(first.locator("#keepDeleted")).toBeEnabled();
+  await first.locator("#keepDeleted").check();
+  const alpha = first.locator(".doc-card[data-id='alpha']");
+  await alpha.getByRole("button", { name: "Note actions" }).click();
+  const deleteButton = alpha.getByRole("menuitem", { name: "Delete" });
+  await deleteButton.click();
+  await deleteButton.click();
+  await expect(first.locator(".doc-card[data-id='alpha']")).toHaveCount(0);
+  await expect(first.locator(".trash__row")).toHaveCount(1);
+  await first.locator(".trash__row").getByRole("button", { name: "Restore" }).click();
+  await expect(first.locator(".trash__row")).toHaveCount(0);
+  await expect(first.locator(".doc-card")).toHaveCount(3);
+
+  // A fresh panel sees the restored library from the same on-disk profile.
+  await first.reload();
+  await expect(first.locator(".doc-card")).toHaveCount(3);
+
+  // Two independent panel documents save concurrently. The final index must
+  // retain both bodies, which verifies the storage lock across renderers.
+  const second = await openPanel();
+  // Restore intentionally creates a new ID, so select it by its title.
+  const alphaCard = first.locator(".doc-card").filter({ hasText: "Alpha title" });
+  const alphaId = await alphaCard.getAttribute("data-id");
+  await alphaCard.click();
+  await second.locator(".doc-card[data-id='beta']").click();
+  await expect(first.locator("#editor")).toHaveValue("Alpha title\nfirst body");
+  await expect(second.locator("#editor")).toHaveValue("Beta title\nsecond body");
+  await Promise.all([
+    first.locator("#editor").fill("Alpha title\nupdated from first panel"),
+    second.locator("#editor").fill("Beta title\nupdated from second panel"),
+  ]);
+  const readBodies = () => first.evaluate(async (id) => {
+    const data = await chrome.storage.local.get([`note:${id}`, "note:beta"]);
+    return [data[`note:${id}`]?.body, data["note:beta"]?.body];
+  }, alphaId);
+  await expect.poll(readBodies, { timeout: 10_000 }).toEqual([
+    "Alpha title\nupdated from first panel",
+    "Beta title\nupdated from second panel",
+  ]);
+  const snippets = () => first.evaluate(async () => {
+    const { noteIndex } = await chrome.storage.local.get("noteIndex");
+    return noteIndex.map((entry) => entry.snippet);
+  });
+  await expect.poll(snippets).toEqual(expect.arrayContaining(["updated from first panel", "updated from second panel"]));
+  await second.close();
+  await first.close();
+});
+
+test("preview highlights changes, Escape discards and Accept is undoable", async () => {
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "Rewriter", { value: {
+      availability: async () => "available",
+      create: async () => ({
+        rewrite: async () => "The cat sat.",
+        destroy() {},
+      }),
+    } });
+  });
+  await page.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+  await expect(page.locator("#statusText")).toHaveText("Ready");
+  if (await page.locator("#library").isVisible()) await page.locator("#newDocBtn").click();
+  const editor = page.locator("#editor");
+  await editor.fill("The dog sat.");
+  const open = page.locator("#rewriteDrop summary");
+  await open.click();
+  await page.locator("#rewritePreviewToggle").check();
+  await page.locator('[data-rewrite="shorter"]').click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.locator("del")).toHaveText("dog");
+  await expect(page.locator("ins")).toHaveText("cat");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(editor).toHaveValue("The dog sat.");
+  await open.click();
+  await page.locator('[data-rewrite="shorter"]').click();
+  await page.getByRole("button", { name: "Accept rewrite" }).click();
+  await expect(editor).toHaveValue("The cat sat.");
+  await page.locator("#toastUndo").click();
+  await expect(editor).toHaveValue("The dog sat.");
+  await page.close();
+});

@@ -12,9 +12,11 @@ import { addWord, loadDictionary, onDictionaryChanged } from "./lib/dictionary-s
 import {
   disableHarperRule, loadProofingSettings, onProofingSettingsChanged, saveProofingSettings,
 } from "./lib/proofing-settings-store.js";
-import { deleteNote, getNote, listIndex, newId, saveNote } from "./lib/notes-store.js";
+import {
+  deleteNote, getNote, listIndex, listNotes, loadTrash, newId, removeFromTrash, saveNote, setTrashEnabled,
+} from "./lib/notes-store.js";
 import { runSync } from "./lib/full-sync.js";
-import { recordTombstone } from "./lib/notes-sync.js";
+import { initTrash } from "./ui/trash.js";
 import { createHarperCoordinator } from "./lib/harper-coordinator.js";
 import { clearSyncDiagnostic, recordSyncError } from "./lib/sync-diagnostics.js";
 import { createSupersedeSlot } from "./lib/supersede.js";
@@ -40,6 +42,9 @@ const els = {
   syncStatusLine: $("syncStatusLine"),
   newDocBtn: $("newDocBtn"),
   editor: $("editor"),
+  saveError: $("saveError"),
+  saveErrorText: $("saveErrorText"),
+  saveRetryBtn: $("saveRetryBtn"),
   backdrop: $("backdrop"),
   highlights: $("highlights"),
   charCount: $("charCount"),
@@ -62,6 +67,12 @@ const els = {
   promptSave: $("promptSave"),
   promptCancel: $("promptCancel"),
   promptError: $("promptError"),
+  rewritePreview: $("rewritePreview"),
+  rewritePreviewToggle: $("rewritePreviewToggle"),
+  rewritePreviewOriginal: $("rewritePreviewOriginal"),
+  rewritePreviewReplacement: $("rewritePreviewReplacement"),
+  rewritePreviewAccept: $("rewritePreviewAccept"),
+  rewritePreviewReject: $("rewritePreviewReject"),
   popup: $("popup"),
   toast: $("toast"),
   toastText: $("toastText"),
@@ -70,6 +81,7 @@ const els = {
 
 let debounceTimer = null;
 let toastTimer = null;        // auto-dismiss for the undo toast
+let clearRewritePreview = () => {};
 
 // The shared supersede slot (see lib/supersede.js): proofread, rewrite, and
 // the editor's input handler all share this ONE instance.
@@ -190,7 +202,7 @@ function replaceEditorText(newText) {
   els.editor.setSelectionRange(pos, pos);
   els.editor.scrollTop = scrollTop;
   syncScroll();
-  clearTimeout(debounceTimer);
+  cancelPendingProofread();
   runProofread();
 }
 
@@ -363,6 +375,7 @@ function applyCorrection(i) {
 
 // ---------- empty / unsupported states ----------
 function showEmpty() {
+  setStatus("ok", "Ready");
   els.results.hidden = true;
   els.empty.hidden = false;
   els.empty.textContent = "Type something — Proofly proofreads as you type, on-device.";
@@ -385,8 +398,10 @@ renderLibraryApiSetup(els.apiSetup, { openUrl: openFlagUrl });
 // its squiggles on whatever doc is open by then.
 function resetResultState() {
   supersede.invalidate();      // abort the in-flight proofread/rewrite…
+  clearRewritePreview();
+  els.saveError.hidden = true;
   harper.invalidate();
-  clearTimeout(debounceTimer); // …and cancel the one the debounce hasn't started
+  cancelPendingProofread(); // …and cancel the one the debounce hasn't started
   currentText = "";
   currentRawCorrections = [];
   currentCorrections = [];
@@ -400,10 +415,8 @@ function resetResultState() {
   setStatus("ok", "Ready");
 }
 
-// Mirrors the old load-time behaviour for whatever doc just opened: proofread
-// only when the model is ready AND there's text. A blank editor (new doc) shows
-// the placeholder — no proofread. Merely-downloadable stays gated behind the
-// Download button, so this never nags on open.
+// Proofread whatever doc just opened when it contains text. A blank editor
+// shows the placeholder and does not start Harper.
 function autoProofreadCurrentDoc() {
   if (els.editor.value.trim()) runProofread();
   else showEmpty();
@@ -419,21 +432,54 @@ const router = initNotesRouter({
   onResetResults: () => resetResultState(),
   onDocOpened: () => autoProofreadCurrentDoc(),
   updateCharCount: () => updateCharCount(),
-  onSaved: () => sync.schedule(),
+  onSaved: () => {
+    els.saveError.hidden = true;
+    els.saveRetryBtn.disabled = false;
+    sync.schedule();
+  },
+  onSaveError: (error) => {
+    els.saveErrorText.textContent = `Couldn't save note. Your changes are still here.${error?.message ? ` ${error.message}` : ""}`;
+    els.saveError.hidden = false;
+    els.saveRetryBtn.disabled = false;
+  },
   renderList: (index) => library.render(index),
+});
+
+els.saveRetryBtn.addEventListener("click", async () => {
+  els.saveRetryBtn.disabled = true;
+  await router.flushSave();
+  // onSaved/onSaveError own the final visibility and button state.
+  els.saveRetryBtn.disabled = false;
 });
 
 const library = initLibrary({
   els,
+  listNotes,
   onOpen: (id) => router.navigate(() => router.openNote(id)),
   onNew: () => router.navigate(router.startNewDoc),
-  onDelete: async (id) => {
-    await recordTombstone(id);
-    await deleteNote(id);
+  onDelete: async (id, expectedUpdatedAt) => {
+    try {
+      await deleteNote(id, { deletedAt: Date.now(), expectedUpdatedAt });
+      trash.refresh();
+      sync.syncNow();
+    } catch {
+      sync.setStatus("Couldn't delete note. Check the library and try again.", true);
+    }
     library.render(await listIndex());
-    sync.syncNow();
   },
   onExport: (id) => router.exportNote(id),
+});
+
+const trash = initTrash({
+  els: {
+    details: $("trash"), summary: $("trashSummary"), toggle: $("keepDeleted"),
+    list: $("trashList"), status: $("trashStatus"),
+  },
+  store: { loadTrash, setTrashEnabled, removeFromTrash },
+  onRestore: async () => {
+    library.render(await listIndex());
+    sync.schedule();
+  },
 });
 
 const sync = initSyncScheduler({
@@ -470,7 +516,16 @@ function updateCharCount() {
 const DEBOUNCE_MS = 700;
 function scheduleAuto() {
   clearTimeout(debounceTimer);
-  debounceTimer = setTimeout(runProofread, DEBOUNCE_MS);
+  debounceTimer = setTimeout(() => {
+    debounceTimer = null;
+    runProofread();
+  }, DEBOUNCE_MS);
+}
+function cancelPendingProofread() {
+  const pending = debounceTimer != null;
+  clearTimeout(debounceTimer);
+  debounceTimer = null;
+  return pending;
 }
 
 els.editor.addEventListener("input", () => {
@@ -482,6 +537,7 @@ els.editor.addEventListener("input", () => {
   // run starts — the seq bump makes a stale render impossible, the abort
   // stops wasting the model on a result nobody wants.
   supersede.invalidate();
+  clearRewritePreview();
   harper.invalidate();
   // …and drop the now-stale result state until the next proofread lands:
   // squiggles, and the Apply-all action — its corrected text refers to text
@@ -526,15 +582,17 @@ els.applyBtn.addEventListener("click", () => {
 // availability-gated by the rewrite module (rewrite.js). It shares the
 // supersede slot (a rewrite aborts an in-flight proofread and vice versa)
 // and writes through replaceEditorText (one trigger path).
-initRewrite({
+const rewriteUi = initRewrite({
   els,
   supersede,
   replaceEditorText,
   setStatus,
   showUndoToast,
   getInputLangs: getRewriteLanguages,
-  cancelPendingProofread: () => clearTimeout(debounceTimer),
+  cancelPendingProofread,
+  scheduleProofread: scheduleAuto,
 });
+clearRewritePreview = rewriteUi.clearPreview;
 
 // Undo/redo issue native editing commands, which need the textarea focused:
 // preventDefault() on mousedown keeps focus from moving to the button, and

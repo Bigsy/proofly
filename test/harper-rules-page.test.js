@@ -264,3 +264,16 @@ it("retries a failed metadata load", async () => {
   expect(els.retry.hidden).toBe(true);
   expect(shownSwitches(els)).toEqual(["AvoidCurses", "LongSentences"]);
 });
+
+it("keeps unrelated controls in place when changing one rule or the dialect", async () => {
+  const { els } = await setup();
+  navItem(els, "all").click();
+  const spelling = toggle(els, "SpellCheck");
+  toggle(els, "AvoidCurses").click();
+  await settle();
+  expect(toggle(els, "AvoidCurses").checked).toBe(true);
+  expect(toggle(els, "SpellCheck")).toBe(spelling);
+  select(els.dialect, "canadian");
+  await settle();
+  expect(toggle(els, "SpellCheck")).toBe(spelling);
+});

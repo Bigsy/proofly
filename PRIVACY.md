@@ -21,12 +21,17 @@ servers.
 
 Proofly stores the following data in Chrome extension storage:
 
-- Notes you create in the Docs library.
+- Notes you create in the Docs library. Optional Trash is off by default.
+  When enabled, it keeps a local copy of notes you delete in this browser.
+  Copies expire after 30 days and are removed when the side panel or Trash
+  next opens. You can erase them sooner. Trash is excluded from sync and
+  exports. Restoring a copy creates a new note subject to your sync settings.
 - A custom dictionary of words you choose to suppress.
 - Harper Weirpack archives you choose to import.
-- Saved custom rewrite prompts.
+- Saved custom rewrite prompts and a local rewrite preview preference.
 - Proofreading dialect and per-rule preferences (synced through Chrome).
-- The list of sites where you have enabled Proofly.
+- Enabled sites and the proofreading level you choose for each site. These
+  preferences can sync through Chrome.
 - Optional GitHub sync settings, if you enable notes sync.
 
 ## Optional GitHub Notes Sync

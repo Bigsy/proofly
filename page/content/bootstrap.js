@@ -1,6 +1,6 @@
 // page/content/bootstrap.js — the registered content script. Chrome injects
 // registered content scripts as CLASSIC scripts (never ES modules), so this
-// is a one-line trampoline into the real, module-based entry. The dynamic
+// is a trampoline into the real, module-based entry. The dynamic
 // import() only resolves because page/content/* (and the lib/ + ui/ modules
 // it imports) are web_accessible_resources — that's the sole reason the WAR
 // manifest entry exists; don't "simplify" either away.
@@ -13,12 +13,21 @@
 //
 // The guard covers the enable flow's double delivery: the SW both registers
 // this script (future page loads) and executeScript()s it into already-open
-// tabs — a tab can get both. import() caches by URL anyway; the flag just
-// keeps the second run from re-resolving the chain.
-(() => {
-  if (window.__prooflyPageLoaded) return;
-  window.__prooflyPageLoaded = true;
-  import(chrome.runtime.getURL("page/content/index.js")).catch(() => {
-    // Silent degrade: never throw into someone else's page.
-  });
+// tabs — a tab can get both. The module exposes an explicit restart hook so an
+// already-open tab can be re-enabled after teardown without a cache-busting
+// import.
+(async () => {
+  if (window.__prooflyPageLoaded || window.__prooflyPageLoading) return;
+  window.__prooflyPageLoading = true;
+  try {
+    const response = await chrome.runtime.sendMessage({ type: "proofly:site-guard" });
+    if (response?.allowed !== true) return;
+    const module = await import(chrome.runtime.getURL("page/content/index.js"));
+    module.restartProoflyPage();
+    window.__prooflyPageLoaded = true;
+  } catch {
+    // An invalidated extension or a failed import leaves the frame inert.
+  } finally {
+    window.__prooflyPageLoading = false;
+  }
 })();

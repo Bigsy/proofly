@@ -12,6 +12,9 @@
 import {
   ALL_SITES_PATTERN, asSiteMap, originPattern, patternLabel, SITES_KEY,
 } from "../lib/sites.js";
+import {
+  normalizeSitePreference, normalizeSitePreferences, SITE_PREFERENCES_KEY,
+} from "../lib/site-preferences.js";
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -22,6 +25,8 @@ const els = {
   siteName: $("siteName"),
   siteToggle: $("siteToggle"),
   siteNote: $("siteNote"),
+  siteModeRow: $("siteModeRow"),
+  siteMode: $("siteMode"),
   activateSynced: $("activateSynced"),
   allowAllSites: $("allowAllSites"),
 };
@@ -49,6 +54,19 @@ async function writeIntent(pattern, on) {
   await chrome.storage.sync.set({ [SITES_KEY]: map });
 }
 
+async function readSitePreferences() {
+  const data = await chrome.storage.sync.get(SITE_PREFERENCES_KEY);
+  return normalizeSitePreferences(data?.[SITE_PREFERENCES_KEY]);
+}
+
+async function writeSitePreference(pattern, mode) {
+  const preferences = await readSitePreferences();
+  const next = normalizeSitePreference(mode);
+  if (next === "all") delete preferences[pattern];
+  else preferences[pattern] = next;
+  await chrome.storage.sync.set({ [SITE_PREFERENCES_KEY]: preferences });
+}
+
 async function missingIntendedPatterns(intentMap = null) {
   intentMap ??= await readIntent();
   const patterns = Object.keys(intentMap).filter((candidate) => !!intentMap[candidate]);
@@ -71,12 +89,14 @@ async function refreshSiteRow() {
     els.siteToggle.disabled = true;
     els.siteToggle.textContent = "Not available on this page";
     els.siteNote.hidden = true;
+    els.siteModeRow.hidden = true;
     return;
   }
 
-  const [intentMap, granted] = await Promise.all([
+  const [intentMap, granted, preferences] = await Promise.all([
     readIntent(),
     chrome.permissions.contains({ origins: [pattern] }),
+    readSitePreferences().catch(() => ({})),
   ]);
   const intended = !!intentMap[pattern];
   const effective = intended && granted; // intent syncs, grants don't
@@ -92,6 +112,8 @@ async function refreshSiteRow() {
   // looking "already on but doing nothing".
   els.siteNote.hidden = !(intended && !granted);
   els.siteNote.textContent = "Enabled on another device — click to activate here.";
+  els.siteModeRow.hidden = !intended;
+  els.siteMode.value = normalizeSitePreference(preferences[pattern]);
 }
 
 async function refreshAccessControls() {
@@ -167,6 +189,19 @@ els.openPanel.addEventListener("click", () => {
 });
 
 els.siteToggle.addEventListener("click", toggleSite);
+els.siteMode.addEventListener("change", async () => {
+  if (!pattern) return;
+  els.siteMode.disabled = true;
+  try {
+    await writeSitePreference(pattern, els.siteMode.value);
+    setStatus("ok", "Proofreading ready.");
+  } catch {
+    setStatus("error", "Couldn’t save this setting.");
+    await refreshSiteRow();
+  } finally {
+    els.siteMode.disabled = false;
+  }
+});
 els.activateSynced.addEventListener("click", activateSyncedSites);
 els.allowAllSites.addEventListener("click", allowAllSites);
 

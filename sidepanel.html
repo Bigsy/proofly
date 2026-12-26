@@ -30,7 +30,14 @@
           <span id="syncStatusLine" class="library__sync" hidden></span>
           <button id="newDocBtn" class="btn btn--primary btn--sm">New doc</button>
         </div>
-        <input id="docSearch" class="library__search" type="search" placeholder="Search notes…" />
+        <input id="docSearch" class="library__search" type="search" aria-label="Search full note text" placeholder="Search notes…" />
+        <details class="trash" id="trash">
+          <summary id="trashSummary">Trash</summary>
+          <label><input type="checkbox" id="keepDeleted" disabled /> Keep deleted notes here for 30 days</label>
+          <p class="muted">Only notes you delete on this browser go here. Restoring creates a new note. Turning this off affects future deletions.</p>
+          <div id="trashList"></div>
+          <div role="status" id="trashStatus"></div>
+        </details>
         <p id="docEmpty" class="placeholder" hidden></p>
         <div id="docList" class="doc-list"></div>
         <footer id="apiSetup" class="library__api-setup" aria-label="Chrome AI setup"></footer>
@@ -62,6 +69,10 @@
               spellcheck="false"
               placeholder="Type or paste text here…"
             ></textarea>
+          </div>
+          <div id="saveError" class="save-error" role="alert" hidden>
+            <span id="saveErrorText">Couldn't save this note. Your changes are still here.</span>
+            <button id="saveRetryBtn" class="btn btn--sm" type="button">Retry save</button>
           </div>
         </section>
 
@@ -95,6 +106,10 @@
             <span id="customPromptList" class="rewrite-drop__customs"></span>
             <button id="newPromptBtn" class="btn btn--sm">New custom prompt…</button>
           </div>
+          <label class="rewrite-preview-toggle">
+            <input id="rewritePreviewToggle" type="checkbox" />
+            <span>Preview rewrites before applying</span>
+          </label>
           <!-- Inline create form for a custom prompt. Duplicate names
                overwrite — that's also how you edit a saved prompt. -->
           <div id="promptForm" class="prompt-form" hidden>
@@ -135,6 +150,30 @@
 
     <!-- Floating suggestion popup, anchored at the clicked underline -->
     <div id="popup" class="popup" hidden></div>
+
+    <!-- Optional rewrite review. This stays outside the dropdown so a long
+         rewrite can be read without the editor shrinking underneath it. -->
+    <dialog id="rewritePreview" class="rewrite-preview"
+      aria-labelledby="rewritePreviewTitle" hidden>
+      <div class="rewrite-preview__panel">
+        <h2 id="rewritePreviewTitle">Review rewrite</h2>
+        <p class="rewrite-preview__hint">Review the suggested text before it replaces your note.</p>
+        <div class="rewrite-preview__columns">
+          <section>
+            <h3>Original</h3>
+            <pre id="rewritePreviewOriginal"></pre>
+          </section>
+          <section>
+            <h3>Suggested</h3>
+            <pre id="rewritePreviewReplacement"></pre>
+          </section>
+        </div>
+        <div class="rewrite-preview__actions">
+          <button id="rewritePreviewAccept" class="btn btn--primary" type="button">Accept rewrite</button>
+          <button id="rewritePreviewReject" class="btn" type="button">Reject</button>
+        </div>
+      </div>
+    </dialog>
 
     <!-- Transient undo affordance after big programmatic replacements (Apply all) -->
     <div id="toast" class="toast" hidden>

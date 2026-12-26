@@ -149,6 +149,18 @@ main {
   background: var(--panel);
   border-radius: 10px;
 }
+.save-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--error) 45%, transparent);
+  border-radius: 8px;
+  color: var(--error);
+  font-size: 12px;
+}
+.save-error[hidden] { display: none; }
 
 .backdrop {
   position: absolute;
@@ -308,6 +320,16 @@ textarea::placeholder { color: var(--muted); }
   gap: 8px;
   padding-bottom: 12px;
 }
+.rewrite-preview-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.rewrite-preview-toggle input { accent-color: var(--accent); }
 
 /* Saved custom prompts sit in the same flex row as the presets:
    display: contents makes each .custom-prompt a direct flex sibling. */
@@ -359,6 +381,61 @@ textarea::placeholder { color: var(--muted); }
 .prompt-form textarea:focus { outline: none; border-color: var(--accent); }
 .prompt-form__actions { display: flex; align-items: center; gap: 8px; }
 .prompt-form__error { color: var(--error); font-size: 12px; }
+
+/* Optional rewrite review. The preformatted panes preserve line breaks while
+   wrapping long prose so the dialog remains usable in a narrow side panel. */
+.rewrite-preview {
+  width: min(760px, 94vw);
+  max-height: 94vh;
+  border: 0;
+  padding: 0;
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--panel);
+}
+.rewrite-preview::backdrop { background: rgb(0 0 0 / 45%); }
+.rewrite-preview del { color: var(--from-text); background: var(--from); }
+.rewrite-preview ins { color: var(--to-text); background: var(--to); }
+.rewrite-preview__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: min(720px, 94vh);
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 28%);
+}
+.rewrite-preview__panel h2,
+.rewrite-preview__panel h3,
+.rewrite-preview__hint { margin: 0; }
+.rewrite-preview__panel h2 { font-size: 18px; }
+.rewrite-preview__panel h3 { font-size: 12px; color: var(--muted); }
+.rewrite-preview__hint { color: var(--muted); font-size: 13px; }
+.rewrite-preview__columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.rewrite-preview__columns section { min-width: 0; }
+.rewrite-preview__columns pre {
+  min-height: 100px;
+  max-height: min(300px, 27vh);
+  overflow: auto;
+  margin: 6px 0 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rewrite-preview__actions { display: flex; gap: 8px; justify-content: flex-end; }
+@media (max-width: 560px) {
+  .rewrite-preview__columns { grid-template-columns: 1fr; }
+  .rewrite-preview__panel { padding: 14px; }
+}
 
 /* ---------- Options ---------- */
 .options {
@@ -587,6 +664,22 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 5px; font-si
   font: inherit;
 }
 .library__search:focus { outline: none; border-color: var(--accent); }
+
+.trash { font-size: 12px; }
+.trash summary { color: var(--muted); font-weight: 600; cursor: pointer; }
+.trash[open] summary { color: var(--text); margin-bottom: 8px; }
+.trash label { display: flex; align-items: center; gap: 5px; }
+.trash input { accent-color: var(--accent); }
+.trash__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.trash__title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.trash__title small { display: block; color: var(--muted); }
+.trash__row button { flex-shrink: 0; }
 
 .doc-list { display: flex; flex-direction: column; gap: 8px; }
 

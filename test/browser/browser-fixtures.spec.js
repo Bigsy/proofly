@@ -26,7 +26,6 @@ let server;
 let baseURL;
 let context;
 let extensionId;
-let worker;
 let controllerPage;
 
 test.setTimeout(60_000);
@@ -85,13 +84,13 @@ test.beforeAll(async () => {
     await preflight.close().catch(() => {});
   }
 
-  const isProoflyWorker = (candidate) => candidate.url().startsWith(origin);
-  worker = context.serviceWorkers().find(isProoflyWorker)
-    ?? await context.waitForEvent("serviceworker", { timeout: 1000, predicate: isProoflyWorker })
-      .catch(() => null);
   await grantFixtureHostPermission();
   await closeAllPages();
-  if (!worker) worker = await openExtensionController();
+  // Reloading the extension replaces its service worker. A cached handle
+  // can still point at the previous worker, or go stale after idle eviction.
+  // Use a stable extension page for the privileged test operations.
+  controllerPage = await context.newPage();
+  await controllerPage.goto(`${origin}sidepanel.html`);
 });
 
 test.afterEach(async () => {
@@ -279,6 +278,59 @@ test("about:blank and srcdoc frames inherit the enabled origin without duplicate
 
   const frames = await inspectProoflyFrames(page);
   for (const frame of frames) expect(frame.hostCount).toBeLessThanOrEqual(1);
+});
+
+test("all-frame live injection does not initialize an unrelated granted frame", async () => {
+  test.skip(!!process.env.PROOFLY_BROWSER_PROFILE || process.env.PROOFLY_USE_REAL_MODEL === "1",
+    "uses a temporary second host grant");
+  const page = await context.newPage();
+  const port = new URL(baseURL).port;
+  await page.goto(`${baseURL}/textarea.html`);
+  await page.evaluate((frameURL) => {
+    const frame = document.createElement("iframe");
+    frame.id = "proofly-unrelated-frame";
+    frame.src = frameURL;
+    document.body.append(frame);
+  }, `http://localhost:${port}/textarea.html`);
+  const unrelated = page.frameLocator("#proofly-unrelated-frame");
+  await unrelated.locator("#field").waitFor();
+  const unrelatedPattern = "http://localhost/*";
+  try {
+    // Grant access to the unrelated host so executeScript(allFrames) can reach
+    // it, while leaving that host out of synced intent. This exercises the
+    // same live-injection path as a broad grant without mutating all-sites
+    // access in a shared or persistent browser profile.
+    await grantFixtureHostPermission(unrelatedPattern);
+    // Wait for onAdded to finish adopting the grant before removing its
+    // intent. Poll registration instead of sleeping across the worker race.
+    const registered = () => controllerPage.evaluate(async (pattern) =>
+      (await chrome.scripting.getRegisteredContentScripts())
+        .some((s) => s.matches.includes(pattern)), unrelatedPattern);
+    await expect.poll(registered).toBe(true);
+    await controllerPage.evaluate(async (pattern) => {
+      const { enabledSites } = await chrome.storage.sync.get("enabledSites");
+      delete enabledSites[pattern];
+      await chrome.storage.sync.set({ enabledSites });
+    }, unrelatedPattern);
+    await expect.poll(registered).toBe(false);
+    await expect(unrelated.locator("#proofly-highlight-host")).toHaveCount(0, { timeout: 5000 });
+    await injectProofly(page);
+    await expect(page.locator("html[data-proofly-test-stub='loaded']")).toHaveCount(1, { timeout: 5000 });
+    const mainField = page.locator("#field");
+    await mainField.fill("I seen teh result.");
+    await expect(page.locator("#proofly-highlight-host")).toHaveCount(1, { timeout: 5000 });
+    await unrelated.locator("#field").fill("I seen teh result.");
+    await page.waitForTimeout(1500);
+    await expect(unrelated.locator("#proofly-highlight-host")).toHaveCount(0);
+  } finally {
+    await controllerPage.evaluate(async ({ pattern }) => {
+      await chrome.permissions.remove({ origins: [pattern] });
+      const data = await chrome.storage.sync.get("enabledSites");
+      const map = data?.enabledSites ?? {};
+      delete map[pattern];
+      await chrome.storage.sync.set({ enabledSites: map });
+    }, { pattern: unrelatedPattern }).catch(() => {});
+  }
 });
 
 test("gated contenteditable fixture reads, renders, and applies through the snapshot path", async () => {
@@ -1101,6 +1153,29 @@ test("local Google Docs bridge fixture reads visual ranges and fails stale write
   expect(result.replaceCalls).toHaveLength(2);
 });
 
+test("site level filters live packaged Harper results without editing text", async () => {
+  test.skip(!!process.env.PROOFLY_BROWSER_PROFILE || process.env.PROOFLY_USE_REAL_MODEL === "1",
+    "Exercises synced preferences in a disposable profile only");
+  const page = await context.newPage();
+  await page.goto(`${baseURL}/textarea.html`);
+  const field = page.locator("#field");
+  const issues = page.locator("#proofly-highlight-host .squiggle-box");
+  const text = "This is is wrong. This is wierd.";
+  const setMode = (mode) => controllerPage.evaluate(async (value) => {
+    await chrome.storage.sync.set({ sitePreferences: value ? { "http://127.0.0.1/*": value } : {} });
+  }, mode);
+  await field.fill(text);
+  await expect(issues).toHaveCount(2, { timeout: 10_000 });
+  try {
+    await setMode("spelling");
+    await expect(issues).toHaveCount(1);
+  } finally {
+    await setMode(null);
+  }
+  await expect(issues).toHaveCount(2);
+  await expect(field).toHaveValue(text);
+});
+
 // Denial path: mirrors the popup's Disable (drop synced intent, then the
 // grant) and asserts the SW side — unregistration plus the teardown
 // broadcast reaching a live tab whose squiggles are on screen. Kept LAST:
@@ -1109,10 +1184,22 @@ test("local Google Docs bridge fixture reads visual ranges and fails stale write
 test("disabling the site tears down live tabs, unregisters, and stays torn down", async () => {
   const pattern = `${new URL(baseURL).origin}/*`;
   const page = await context.newPage();
-  await page.goto(`${baseURL}/textarea.html`);
-  await injectProofly(page);
+  await page.goto(`${baseURL}/iframe-fallback-parent.html`);
+  await expect.poll(async () => loadedFrameSummary(await inspectProoflyFrames(page)),
+    { timeout: 5000 }).toMatchObject({ total: 3, aboutBlank: true, srcdoc: true });
+  await injectProofreaderStub(page);
   await expect(page.locator("html[data-proofly-test-stub='loaded']")).toHaveCount(1, { timeout: 5000 });
   const field = page.locator("#field");
+  const childFrame = page.frameLocator("#srcdoc");
+  const blankFrame = page.frameLocator("#about-blank");
+  const childField = childFrame.locator("#field");
+  const blankField = blankFrame.locator("#field");
+  await childField.fill("I seen teh result.");
+  await expect.poll(async () => childFrame.locator("#proofly-highlight-host .squiggle-box").count(),
+    { timeout: 5000 }).toBeGreaterThan(0);
+  await blankField.fill("I seen teh result.");
+  await expect.poll(async () => blankFrame.locator("#proofly-highlight-host .squiggle-box").count(),
+    { timeout: 5000 }).toBeGreaterThan(0);
   await field.fill("I seen teh result.");
   await expect(page.locator("#proofly-highlight-host")).toHaveCount(1, { timeout: 5000 });
   await expect.poll(async () => page.locator("#proofly-highlight-host").evaluate((host) =>
@@ -1121,7 +1208,7 @@ test("disabling the site tears down live tabs, unregisters, and stays torn down"
   try {
     // Disable exactly as the popup does: intent first, then the grant. The
     // SW's storage.onChanged + permissions.onRemoved handle the rest.
-    await worker.evaluate(async ({ sitePattern }) => {
+    await controllerPage.evaluate(async ({ sitePattern }) => {
       const data = await chrome.storage.sync.get("enabledSites");
       const map = data?.enabledSites ?? {};
       delete map[sitePattern];
@@ -1131,12 +1218,18 @@ test("disabling the site tears down live tabs, unregisters, and stays torn down"
 
     // The live tab heard the broadcast: overlay gone, engine inert.
     await expect(page.locator("#proofly-highlight-host")).toHaveCount(0, { timeout: 5000 });
+    await expect(childFrame.locator("#proofly-highlight-host")).toHaveCount(0, { timeout: 5000 });
+    await expect(blankFrame.locator("#proofly-highlight-host")).toHaveCount(0, { timeout: 5000 });
     await field.fill("I seen more mistaks here.");
+    await childField.fill("I seen more mistaks here.");
+    await blankField.fill("I seen more mistaks here.");
     await page.waitForTimeout(1500); // > the 1s lint-on-pause debounce
     await expect(page.locator("#proofly-highlight-host")).toHaveCount(0);
+    await expect(childFrame.locator("#proofly-highlight-host")).toHaveCount(0);
+    await expect(blankFrame.locator("#proofly-highlight-host")).toHaveCount(0);
 
     // And future page loads are off too: our registration is gone.
-    await expect.poll(async () => worker.evaluate(async ({ sitePattern }) => {
+    await expect.poll(async () => controllerPage.evaluate(async ({ sitePattern }) => {
       const scripts = await chrome.scripting.getRegisteredContentScripts();
       return scripts.some((s) => s.id === `proofly-page:${sitePattern}`);
     }, { sitePattern: pattern }), { timeout: 5000 }).toBe(false);
@@ -1145,6 +1238,12 @@ test("disabling the site tears down live tabs, unregisters, and stays torn down"
     await grantFixtureHostPermission();
   }
   await expectFixtureRegistration({ matchOriginAsFallback: true });
+  await field.fill("I seen teh result again.");
+  await expect(page.locator("#proofly-highlight-host")).toHaveCount(1, { timeout: 5000 });
+  await childField.fill("I seen teh result again.");
+  await expect(childFrame.locator("#proofly-highlight-host")).toHaveCount(1, { timeout: 5000 });
+  await blankField.fill("I seen teh result again.");
+  await expect(blankFrame.locator("#proofly-highlight-host")).toHaveCount(1, { timeout: 5000 });
 });
 
 async function minimizeBrowserWindow() {
@@ -1177,7 +1276,7 @@ async function minimizeBrowserWindow() {
 async function injectProofly(page) {
   const useMockModel = process.env.PROOFLY_USE_REAL_MODEL !== "1";
   await page.bringToFront();
-  await worker.evaluate(async ({ useMockModel }) => {
+  await controllerPage.evaluate(async ({ useMockModel }) => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab?.id) {
       throw new Error("No active tab found for Proofly fixture injection");
@@ -1204,15 +1303,9 @@ async function reloadExtensionWithCDP(browserSession, id) {
   }
 }
 
-async function openExtensionController() {
-  controllerPage = await context.newPage();
-  await controllerPage.goto(`chrome-extension://${extensionId}/sidepanel.html`);
-  return controllerPage;
-}
-
 async function injectProofreaderStub(page) {
   await page.bringToFront();
-  await worker.evaluate(async () => {
+  await controllerPage.evaluate(async () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab?.id) {
       throw new Error("No active tab found for Proofly fixture injection");
@@ -1226,7 +1319,7 @@ async function injectProofreaderStub(page) {
 
 async function inspectProoflyFrames(page) {
   await page.bringToFront();
-  return worker.evaluate(async () => {
+  return controllerPage.evaluate(async () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab?.id) {
       throw new Error("No active tab found for Proofly fixture inspection");
@@ -1255,7 +1348,7 @@ function loadedFrameSummary(frames) {
 
 async function expectFixtureRegistration(expected) {
   const pattern = `${new URL(baseURL).origin}/*`;
-  await expect.poll(async () => worker.evaluate(async ({ extensionPattern }) => {
+  await expect.poll(async () => controllerPage.evaluate(async ({ extensionPattern }) => {
     const scripts = await chrome.scripting.getRegisteredContentScripts();
     const script = scripts.find((candidate) =>
       candidate.id === `proofly-page:${extensionPattern}`);
@@ -1355,8 +1448,7 @@ async function exerciseRichEditorApply(page, {
   })).resolves.toBe(expectedCaret);
 }
 
-async function grantFixtureHostPermission() {
-  const pattern = `${new URL(baseURL).origin}/*`;
+async function grantFixtureHostPermission(pattern = `${new URL(baseURL).origin}/*`) {
   const extensionsPage = await context.newPage();
   try {
     await extensionsPage.goto(`chrome://extensions/?id=${extensionId}`);

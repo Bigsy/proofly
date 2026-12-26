@@ -18,6 +18,7 @@ import {
   WEIRPACK_INDEX_KEY, WEIRPACK_KEY_PREFIX,
 } from "../lib/weirpack-store.js";
 import { WEIRPACK_SYNC_SETTINGS_KEY } from "../lib/weirpack-sync-settings.js";
+import { SITE_PREFERENCES_KEY } from "../lib/site-preferences.js";
 import { loadBackgroundWorker, makeChromeWorkerStub, settle } from "./helpers/background-worker.js";
 
 const GH = "https://github.com/*";
@@ -260,6 +261,90 @@ describe("Harper offscreen lifecycle", () => {
     expect(result).toEqual({ type: "harper:result", requestId: 7, corrections: [] });
   });
 
+  it("reuses an unchanged Harper configuration across lint requests", async () => {
+    const stub = makeChromeWorkerStub();
+    const { forwardHarperRequest } = await loadBackgroundWorker(stub);
+
+    await forwardHarperRequest({ type: "harper:lint", scopeId: "panel", requestId: 1, text: "one" });
+    await forwardHarperRequest({ type: "harper:lint", scopeId: "panel", requestId: 2, text: "two" });
+
+    expect(stub.runtimeMessages.filter(({ type }) => type === "harper:configure")).toHaveLength(1);
+    expect(stub.runtimeMessages.filter(({ type }) => type === "harper:lint")).toHaveLength(2);
+  });
+
+  it("filters site lint results at the trusted worker boundary", async () => {
+    const stub = makeChromeWorkerStub({
+      sync: { [SITE_PREFERENCES_KEY]: { [GH]: "spelling" } },
+    });
+    const { forwardHarperRequest } = await loadBackgroundWorker(stub);
+    stub.chrome.runtime.sendMessage.mockImplementation(async (message) => {
+      if (message.type === "harper:configure") {
+        return {
+          type: "harper:configured",
+          dialect: message.dialect,
+          configurationRevision: message.configurationRevision,
+        };
+      }
+      return {
+        type: "harper:result",
+        requestId: message.requestId,
+        corrections: [
+          { startIndex: 0, endIndex: 3, correction: "the", types: ["grammar"], rule: "Grammar" },
+          { startIndex: 4, endIndex: 7, correction: "cat", types: ["SPELLING"], rule: "SpellCheck" },
+          { startIndex: 8, endIndex: 9, correction: null, types: [], rule: "Advice" },
+        ],
+      };
+    });
+
+    const request = { type: "harper:lint", scopeId: "page", requestId: 10, text: "bad text" };
+    const tab = { url: "https://github.com/example/issues/1" };
+    const result = await forwardHarperRequest(request, { url: tab.url, tab });
+    expect(await forwardHarperRequest(request, { url: "about:srcdoc", tab })).toEqual(result);
+    const nested = { url: "about:blank", origin: "https://example.com", tab };
+    expect((await forwardHarperRequest(request, nested)).corrections).toHaveLength(3);
+    await stub.chrome.storage.sync.set({ [SITE_PREFERENCES_KEY]: { [GH]: "essentials" } });
+    expect((await forwardHarperRequest(request, { url: tab.url, tab })).corrections).toHaveLength(3);
+    expect(result.corrections).toEqual([
+      { startIndex: 4, endIndex: 7, correction: "cat", types: ["SPELLING"], rule: "SpellCheck" },
+      { startIndex: 8, endIndex: 9, correction: null, types: [], rule: "Advice" },
+    ]);
+  });
+
+  it("keeps side-panel lints unfiltered by site preferences", async () => {
+    const stub = makeChromeWorkerStub({
+      sync: { [SITE_PREFERENCES_KEY]: { [GH]: "spelling" } },
+    });
+    const { forwardHarperRequest } = await loadBackgroundWorker(stub);
+    stub.chrome.runtime.sendMessage.mockImplementation(async (message) => {
+      if (message.type === "harper:configure") {
+        return {
+          type: "harper:configured",
+          dialect: message.dialect,
+          configurationRevision: message.configurationRevision,
+        };
+      }
+      return {
+        type: "harper:result", requestId: message.requestId,
+        corrections: [{ startIndex: 0, endIndex: 3, correction: "the", types: ["grammar"] }],
+      };
+    });
+    const result = await forwardHarperRequest({ type: "harper:lint", requestId: 11, text: "bad" });
+    expect(result.corrections).toHaveLength(1);
+  });
+
+  it("drops queued lint snapshots superseded before they start", async () => {
+    const stub = makeChromeWorkerStub();
+    const { forwardHarperRequest } = await loadBackgroundWorker(stub);
+
+    const first = forwardHarperRequest({ type: "harper:lint", scopeId: "panel", requestId: 1, text: "old" });
+    const second = forwardHarperRequest({ type: "harper:lint", scopeId: "panel", requestId: 2, text: "new" });
+
+    await expect(first).resolves.toEqual({ type: "harper:stale", requestId: 1 });
+    await expect(second).resolves.toMatchObject({ type: "harper:result", requestId: 2 });
+    expect(stub.runtimeMessages.filter(({ type }) => type === "harper:lint").map(({ requestId }) => requestId))
+      .toEqual([2]);
+  });
+
   it("passes complete synced Weirpack bytes only to the trusted Harper host", async () => {
     const id = "0123456789abcdef0123456789abcdef";
     const bytes = [80, 75, 3, 4];
@@ -351,6 +436,31 @@ describe("Harper offscreen lifecycle", () => {
       .toEqual({ type: "harper:result", requestId: 9, corrections: [] });
     expect(stub.chrome.runtime.sendMessage.mock.calls.map(([message]) => message.type))
       .toEqual(["harper:configure", "harper:lint", "harper:configure", "harper:lint"]);
+  });
+
+  it("reconfigures once when the rules request finds a recreated offscreen service", async () => {
+    const stub = makeChromeWorkerStub();
+    const { forwardHarperRequest } = await loadBackgroundWorker(stub);
+    let rulesCalls = 0;
+    stub.chrome.runtime.sendMessage.mockImplementation(async (message) => {
+      if (message.type === "harper:configure") {
+        return {
+          type: "harper:configured",
+          dialect: message.dialect,
+          configurationRevision: message.configurationRevision,
+        };
+      }
+      rulesCalls += 1;
+      if (rulesCalls === 1) {
+        return { type: "harper:error", error: { code: "rules_failed" } };
+      }
+      return { type: "harper:rules", rules: [], groups: [], choices: [] };
+    });
+
+    await expect(forwardHarperRequest({ type: "harper:rules" }))
+      .resolves.toMatchObject({ type: "harper:rules" });
+    expect(stub.chrome.runtime.sendMessage.mock.calls.map(([message]) => message.type))
+      .toEqual(["harper:configure", "harper:rules", "harper:configure", "harper:rules"]);
   });
 
   it("contains storage-driven reconfiguration failures", async () => {

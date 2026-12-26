@@ -289,3 +289,20 @@ describe("works without the Chrome Proofreader API", () => {
     expect(persisted[0].body).toBe("Offline note\nedited offline");
   });
 });
+
+it("keeps the note open after a failed Back save and offers an inline retry", async () => {
+  await loadPage({ mock: createMockProofreader() });
+  typeInEditor("Please keep this draft");
+  chrome.storage.local.set.mockRejectedValueOnce(new Error("write failed"));
+  $("backBtn").click();
+  await settle();
+  expect(inEditor()).toBe(true);
+  expect($("saveError").hidden).toBe(false);
+  expect($("editor").value).toBe("Please keep this draft");
+  await tick(700);
+  expect($("saveError").hidden).toBe(false);
+  $("saveRetryBtn").click();
+  await settle();
+  expect($("saveError").hidden).toBe(true);
+  expect((await dumpNotes())[0].body).toBe("Please keep this draft");
+});

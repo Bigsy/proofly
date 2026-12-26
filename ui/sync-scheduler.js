@@ -34,6 +34,8 @@ export function initSyncScheduler({
   onSyncSuccess = () => {},
 }) {
   let timer = null;
+  let active = null;
+  let rerun = false;
 
   function setStatus(text, isError = false) {
     if (!statusEl) return;
@@ -47,10 +49,13 @@ export function initSyncScheduler({
     timer = setTimeout(() => syncNow(), debounceMs);
   }
 
-  async function syncNow() {
+  async function syncOnce() {
     clearTimeout(timer);
-    const openId = getOpenNote()?.id;
-    const skipPullIds = isEditorDirty() && openId ? [openId] : [];
+    // Check the currently open note when each pull is ready to land.
+    const skipPullIds = () => {
+      const open = getOpenNote();
+      return isEditorDirty() && open?.id ? [open.id] : [];
+    };
     try {
       const result = await runSync({ skipPullIds });
       if (result.skipped) return;
@@ -71,13 +76,36 @@ export function initSyncScheduler({
         return;
       }
 
-      if (openId && result.pulledIds?.includes(openId) && !isEditorDirty()) {
-        await reloadOpenNote(openId);
+      // Navigation may have happened during the fetch. Only reload the
+      // current note if its own body actually changed.
+      if (open && result.pulledIds?.includes(open.id) && !isEditorDirty()) {
+        await reloadOpenNote(open.id);
       }
     } catch (e) {
       try { await onSyncError(e); } catch { /* diagnostics must not mask sync */ }
       setStatus(syncErrorMessage(e), true);
     }
+  }
+
+  function syncNow() {
+    clearTimeout(timer);
+    if (active) {
+      // runSync coalesces its own callers. Schedule a second pass so a change
+      // made while that shared request was in flight is not lost.
+      rerun = true;
+      return active;
+    }
+    active = (async () => {
+      try {
+        do {
+          rerun = false;
+          await syncOnce();
+        } while (rerun);
+      } finally {
+        active = null;
+      }
+    })();
+    return active;
   }
 
   return { schedule, syncNow, setStatus };

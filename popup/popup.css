@@ -75,7 +75,7 @@ h1 span {
   cursor: pointer;
 }
 .item:hover { background: var(--panel-2); }
-.item[hidden] { display: none; }
+.site__mode[hidden], .item[hidden] { display: none; }
 .item:disabled { opacity: 0.5; cursor: not-allowed; }
 .item--primary { background: var(--accent); border-color: transparent; color: #fff; }
 .item--primary:hover { background: var(--accent); filter: brightness(1.1); }
@@ -87,6 +87,24 @@ h1 span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.site__mode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.site__mode select {
+  min-width: 132px;
+  padding: 5px 7px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
 }
 .access { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
 .access__title { margin-bottom: 2px; font-size: 12px; color: var(--muted); }

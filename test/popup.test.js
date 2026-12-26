@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import popupHtml from "../popup/popup.html?raw";
 import { ALL_SITES_PATTERN, SITES_KEY } from "../lib/sites.js";
+import { SITE_PREFERENCES_KEY } from "../lib/site-preferences.js";
 import { installChromeStorageStub } from "./helpers/chrome-storage.js";
 
 const GH = "https://github.com/*";
@@ -21,6 +22,7 @@ let closeSpy = null;
 async function loadPopup({
   url = "https://github.com/anthropics",
   intent = {},
+  preferences = {},
   granted = [],
 } = {}) {
   const seq = []; // interleaving of intent writes and permission calls
@@ -29,7 +31,7 @@ async function loadPopup({
     || (origin !== ALL_SITES_PATTERN && grantedSet.has(ALL_SITES_PATTERN));
 
   document.body.innerHTML = popupBody;
-  const chrome = installChromeStorageStub({ [SITES_KEY]: intent });
+  const chrome = installChromeStorageStub({ [SITES_KEY]: intent, [SITE_PREFERENCES_KEY]: preferences });
   const realSet = chrome.storage.sync.set;
   chrome.storage.sync.set = vi.fn(async (items) => {
     if (SITES_KEY in items) seq.push({ intent: items[SITES_KEY] });
@@ -110,6 +112,21 @@ describe("per-site toggle", () => {
     expect($("siteToggle").textContent).toBe("Enable Proofly on this site");
     expect($("siteNote").hidden).toBe(false);
     expect($("siteNote").textContent).toContain("another device");
+  });
+
+  it("shows and saves a per-site proofreading level", async () => {
+    const { chrome } = await loadPopup({
+      intent: { [GH]: true }, granted: [GH], preferences: { [GH]: "essentials" },
+    });
+    expect($("siteModeRow").hidden).toBe(false);
+    expect($("siteMode").value).toBe("essentials");
+
+    $("siteMode").value = "spelling";
+    $("siteMode").dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(await chrome.storage.sync.get(SITE_PREFERENCES_KEY)).toEqual({
+      [SITE_PREFERENCES_KEY]: { [GH]: "spelling" },
+    });
   });
 
   it("enables a new site without another permission request after broad access", async () => {

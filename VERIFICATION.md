@@ -1,6 +1,6 @@
 # Harper rollout verification
 
-Pinned engine: Harper 3.2.0. Last updated: 2026-11-19.
+Pinned engine: Harper 3.2.0. Last updated: 2026-12-26.
 
 ## Automated release gates
 
@@ -8,10 +8,14 @@ Pinned engine: Harper 3.2.0. Last updated: 2026-11-19.
   mutex, complete configuration revisions, rule reapplication, stale results,
   both UI surfaces, rewrite isolation, and the reviewed real-Harper corpus.
 - `npm run test:browser`: extension fixture coverage for textareas,
-  contenteditable, frames, and supported rich-editor adapters. The fixtures
+  contenteditable, frames, rich-editor adapters, note persistence, search,
+  Trash and rewrite preview. Preview uses a deterministic Rewriter stub. The fixtures
   use Chrome Beta with a temporary profile by default and read the extension
   ID from Chrome for each checkout. Set `PROOFLY_BROWSER_PROFILE` to reuse a
   dedicated test profile. Installation or permission failures fail setup.
+  CI runs the same tests with `PROOFLY_BROWSER_CHANNEL=chromium` and
+  Playwright's installed Chromium. Push and release checks also verify
+  vendored assets with `npm run vendor:harper:check` before packaging.
 - `npm run verify:harper`: 20 MiB installed, 9 MiB compressed, 1.5 s cold, and
   100 ms warm-4k budgets. GitHub Actions runs this check on push and before
   the release workflow bumps the version or creates a tag.

@@ -19,6 +19,7 @@ const TEXT = "We need to talk about the thing.";
 
 const presetBtns = () => [...$("rewriteDrop").querySelectorAll("[data-rewrite]")];
 const presetBtn = (key) => $("rewriteDrop").querySelector(`[data-rewrite="${key}"]`);
+const previewToggle = () => $("rewritePreviewToggle");
 
 describe("gating (hidden unless present AND available/downloadable)", () => {
   it("stays hidden when the Rewriter API is absent", async () => {
@@ -202,6 +203,97 @@ describe("rewrite replaces the editor text", () => {
     expect($("statusText").textContent).toBe("Rewrite failed: boom");
     expect($("editor").value).toBe(TEXT);
     expect($("toast").hidden).toBe(true);
+  });
+});
+
+describe("optional rewrite preview", () => {
+  it("defaults off and persists the opt-in locally", async () => {
+    await loadPage({ text: TEXT, mock: createMockProofreader(), rewriter: createMockRewriter() });
+    expect(previewToggle().checked).toBe(false);
+    previewToggle().click();
+    await settle();
+    expect(previewToggle().checked).toBe(true);
+    expect((await chrome.storage.local.get("rewritePreviewEnabled")).rewritePreviewEnabled).toBe(true);
+  });
+
+  it("loads the local opt-in and holds a rewrite for review", async () => {
+    const rewriter = createMockRewriter({ results: ["Formal text."] });
+    await loadPage({
+      text: TEXT, mock: createMockProofreader(), rewriter,
+      localStorage: { rewritePreviewEnabled: true },
+    });
+    expect(previewToggle().checked).toBe(true);
+    presetBtn("more-formal").click();
+    await settle();
+    expect($("editor").value).toBe(TEXT);
+    expect($("rewritePreview").hidden).toBe(false);
+    expect($("rewritePreviewOriginal").textContent).toBe(TEXT);
+    expect($("rewritePreviewReplacement").textContent).toBe("Formal text.");
+    expect($("rewritePreviewAccept")).toBe(document.activeElement);
+
+    $("rewritePreviewAccept").click();
+    expect($("editor").value).toBe("Formal text.");
+    expect($("rewritePreview").hidden).toBe(true);
+    expect(execCommands()).toContainEqual(["insertText", "Formal text."]);
+  });
+
+  it("clears the review status and resumes a canceled proofread on Reject", async () => {
+    const mock = createMockProofreader();
+    const rewriter = createMockRewriter({ results: ["Formal text."] });
+    await loadPage({
+      text: TEXT, mock, rewriter,
+      localStorage: { rewritePreviewEnabled: true },
+    });
+    typeInEditor(`${TEXT} edited`); // arm the proofread debounce
+    presetBtn("more-formal").click(); // cancel that debounce for the rewrite
+    await settle();
+    expect($("rewritePreview").hidden).toBe(false);
+    $("rewritePreviewReject").click();
+    expect($("statusText").textContent).toBe("Ready");
+    expect($("editor")).toBe(document.activeElement);
+    expect($("rewritePreviewOriginal").textContent).toBe("");
+    expect($("rewritePreviewReplacement").textContent).toBe("");
+    await tick(700);
+    expect(mock.ledger.instances).toHaveLength(2); // load + resumed edit
+    expect($("editor").value).toBe(`${TEXT} edited`);
+  });
+
+  it("keeps the preview decision captured when the toggle changes mid-rewrite", async () => {
+    const rewriter = createMockRewriter();
+    await loadPage({
+      text: TEXT, mock: createMockProofreader(), rewriter,
+      localStorage: { rewritePreviewEnabled: true },
+    });
+    const token = rewriter.enqueueControlled();
+    presetBtn("shorter").click();
+    await settle();
+    previewToggle().click(); // opt out while inference is still running
+    token.resolve("Short text.");
+    await settle();
+    expect($("rewritePreview").hidden).toBe(false);
+    expect($("editor").value).toBe(TEXT);
+  });
+
+  it("rejects with Escape and discards a preview after an editor edit", async () => {
+    const rewriter = createMockRewriter({ results: ["Formal text.", "Other text."] });
+    await loadPage({
+      text: TEXT, mock: createMockProofreader(), rewriter,
+      localStorage: { rewritePreviewEnabled: true },
+    });
+    presetBtn("more-formal").click();
+    await settle();
+    $("rewritePreview").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect($("rewritePreview").hidden).toBe(true);
+    expect($("statusText").textContent).toBe("Ready");
+    expect($("editor")).toBe(document.activeElement);
+    expect($("editor").value).toBe(TEXT);
+
+    presetBtn("more-formal").click();
+    await settle();
+    typeInEditor("A newer edit.");
+    expect($("rewritePreview").hidden).toBe(true);
+    $("rewritePreviewAccept").click();
+    expect($("editor").value).toBe("A newer edit.");
   });
 });
 

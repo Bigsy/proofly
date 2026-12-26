@@ -2,6 +2,10 @@ name: Tests
 
 on:
   push:
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -13,7 +17,13 @@ jobs:
           node-version: lts/*
           cache: npm
       - run: npm ci
+      - run: npm run vendor:harper:check
       - run: npm run lint  # correctness + format check (see eslint.config.mjs)
       - run: npm test
       - name: Check Harper size and performance budgets
         run: npm run verify:harper
+      - run: npx playwright install --with-deps chromium
+      - name: Run extension fixtures in an isolated Chromium profile
+        run: npm run test:browser
+        env:
+          PROOFLY_BROWSER_CHANNEL: chromium

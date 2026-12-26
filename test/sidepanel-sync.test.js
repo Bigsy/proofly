@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMockProofreader } from "./helpers/mock-proofreader.js";
 import { docTitles, inLibrary, loadPage, settle } from "./helpers/page.js";
+import { initSyncScheduler } from "../ui/sync-scheduler.js";
 import { SYNC_SETTINGS_KEY } from "../lib/sync-settings.js";
 
 const b64 = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
@@ -78,4 +79,30 @@ describe("side-panel notes sync", () => {
     expect(inLibrary()).toBe(true);
     expect(docTitles()).toEqual(["Remote note"]);
   });
+});
+
+it("refreshes only the current clean note and coalesces another pass during sync", async () => {
+  let open = { id: "a", persisted: true };
+  let dirty = false;
+  const pending = Promise.withResolvers();
+  const runSync = vi.fn().mockReturnValueOnce(pending.promise)
+    .mockResolvedValue({ changedLocal: true, pulledIds: ["b"] });
+  const reloadOpenNote = vi.fn();
+  const scheduler = initSyncScheduler({
+    runSync, reloadOpenNote,
+    getOpenNote: () => open,
+    isEditorDirty: () => dirty,
+    isLibraryVisible: () => false,
+  });
+  const first = scheduler.syncNow();
+  open = { id: "b", persisted: true };
+  dirty = true;
+  expect(runSync.mock.calls[0][0].skipPullIds()).toEqual(["b"]);
+  dirty = false;
+  scheduler.syncNow();
+  scheduler.syncNow();
+  pending.resolve({ changedLocal: true, pulledIds: ["a"] });
+  await first;
+  expect(reloadOpenNote.mock.calls).toEqual([["b"]]);
+  expect(runSync).toHaveBeenCalledTimes(2);
 });

@@ -1,7 +1,9 @@
 // lib/sites.js — pure helpers behind the per-site enable list.
 
 import { describe, expect, it } from "vitest";
-import { asSiteMap, originPattern, patternLabel, samePattern } from "../lib/sites.js";
+import {
+  asSiteMap, documentOriginPattern, originPattern, patternLabel, samePattern,
+} from "../lib/sites.js";
 
 describe("originPattern", () => {
   it("maps an http(s) URL to its per-site match pattern", () => {
@@ -31,6 +33,24 @@ describe("patternLabel", () => {
   it("reduces a pattern to its hostname for UI labels", () => {
     expect(patternLabel("https://github.com/*")).toBe("github.com");
     expect(patternLabel("http://example.com/*")).toBe("example.com");
+  });
+});
+
+describe("documentOriginPattern", () => {
+  it("falls back to an inherited HTTP origin for about:blank and srcdoc frames", () => {
+    expect(documentOriginPattern({ href: "about:blank", origin: "https://github.com" }))
+      .toBe("https://github.com/*");
+    expect(documentOriginPattern({ href: "about:srcdoc", origin: "http://localhost:3000" }))
+      .toBe("http://localhost/*");
+    expect(documentOriginPattern({
+      href: "about:srcdoc", origin: "null", referrer: "http://localhost:3000/parent",
+    })).toBe("http://localhost/*");
+  });
+
+  it("uses the normal document URL when it is available", () => {
+    expect(documentOriginPattern({ href: "https://github.com/path", origin: "null" }))
+      .toBe("https://github.com/*");
+    expect(documentOriginPattern({ href: "about:blank", origin: "null" })).toBe(null);
   });
 });
 

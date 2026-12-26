@@ -158,12 +158,21 @@ describe("GitHubContentClient", () => {
     const dir = vi.fn(async () => jsonResponse([{ type: "dir" }]));
     await expect(
       new GitHubContentClient({ owner: "m", repo: "n", token: "t", fetchImpl: dir }).getFile("notes"),
-    ).resolves.toBeNull(); // a directory answer is "no such file"
+    ).rejects.toBeInstanceOf(GitHubContentError);
 
     const empty = vi.fn(async () => jsonResponse({ type: "file", sha: "s", content: "" }));
     await expect(
       new GitHubContentClient({ owner: "m", repo: "n", token: "t", fetchImpl: empty }).getFile("x"),
     ).rejects.toBeInstanceOf(GitHubContentError);
+  });
+
+  it("rejects unreadable metadata and invalid UTF-8 without confusing either with a missing file", async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(new Response("{"))
+      .mockResolvedValueOnce(jsonResponse({ type: "file", sha: "s", content: btoa("\xff") }));
+    const client = new GitHubContentClient({ owner: "me", repo: "notes", fetchImpl });
+    await expect(client.getFile("index.json")).rejects.toBeInstanceOf(GitHubContentError);
+    await expect(client.getFile("notes/a.json")).rejects.toThrow();
   });
 
   it("DELETEs with the sha and treats already-gone (404) as success", async () => {

@@ -25,9 +25,13 @@
 // calls it: the Rewriter shares the on-device model, so a completed download
 // may have just flipped its availability.
 
+import { renderRewriteDiff } from "./ui/rewrite-diff.js";
 import { availabilityWithFallback } from "./lib/availability.js";
 
-export function initRewrite({ els, supersede, replaceEditorText, setStatus, showUndoToast, getInputLangs, cancelPendingProofread }) {
+export function initRewrite({
+  els, supersede, replaceEditorText, setStatus, showUndoToast, getInputLangs,
+  cancelPendingProofread, scheduleProofread = () => {},
+}) {
   // Preset → Rewriter.create() options. Keys match the data-rewrite attributes
   // on the dropdown's preset buttons.
   const REWRITE_PRESETS = {
@@ -77,6 +81,67 @@ export function initRewrite({ els, supersede, replaceEditorText, setStatus, show
 
   let rewriteBusy = false;  // mirrored by renderCustomPrompts for mid-flight re-renders
   let lastRewriteSeq = 0;   // supersede id of the newest rewrite — it owns the busy state
+  const PREVIEW_KEY = "rewritePreviewEnabled";
+  let previewEnabled = false;
+  let pendingPreview = null;
+
+  async function loadPreviewPreference() {
+    try {
+      const data = await globalThis.chrome?.storage?.local?.get(PREVIEW_KEY);
+      previewEnabled = data?.[PREVIEW_KEY] === true;
+      if (els.rewritePreviewToggle) els.rewritePreviewToggle.checked = previewEnabled;
+    } catch {
+      previewEnabled = false;
+    }
+  }
+
+  function hidePreview({ focusEditor = false } = {}) {
+    pendingPreview = null;
+    if (els.rewritePreview.open) els.rewritePreview.close();
+    els.rewritePreview.hidden = true;
+    if (els.rewritePreviewOriginal) els.rewritePreviewOriginal.textContent = "";
+    if (els.rewritePreviewReplacement) els.rewritePreviewReplacement.textContent = "";
+    if (focusEditor) els.editor.focus();
+  }
+
+  function clearPreview() {
+    if (pendingPreview) hidePreview();
+  }
+
+  function showPreview(original, replacement, request, resumeProofread) {
+    pendingPreview = { original, replacement, request, resumeProofread };
+    renderRewriteDiff(els.rewritePreviewOriginal, els.rewritePreviewReplacement, original, replacement);
+    els.rewritePreview.hidden = false;
+    els.rewritePreview.showModal?.();
+    els.rewritePreviewAccept.focus();
+  }
+
+  function acceptPreview() {
+    const preview = pendingPreview;
+    if (!preview) return;
+    // The editor may have changed while the review was open, or a navigation
+    // may have invalidated the request. In either case, discard the preview
+    // instead of applying text to a different note.
+    if (!preview.request.isCurrent() || els.editor.value !== preview.original) {
+      hidePreview({ focusEditor: true });
+      setStatus("ok", "Ready");
+      return;
+    }
+    hidePreview();
+    replaceEditorText(preview.replacement);
+    showUndoToast("Rewrote text");
+  }
+
+  function rejectPreview() {
+    const preview = pendingPreview;
+    if (!preview) return;
+    hidePreview({ focusEditor: true });
+    setStatus("ok", "Ready");
+    if (preview.resumeProofread) preview.resumeProofread();
+  }
+
+  const previewPreferenceReady = loadPreviewPreference();
+
   function setRewriteBusy(busy) {
     rewriteBusy = busy;
     const sel = "[data-rewrite], [data-custom-prompt], [data-delete-prompt]";
@@ -95,16 +160,22 @@ export function initRewrite({ els, supersede, replaceEditorText, setStatus, show
   async function runRewrite(spec) {
     const text = els.editor.value;
     if (!spec?.create || !text.trim()) return;
+    const previousResumeProofread = pendingPreview?.resumeProofread;
+    clearPreview();
 
     // A just-typed edit may have armed the 700 ms proofread debounce. Left
     // alone it fires mid-rewrite and supersedes us through the shared slot —
     // the rewrite dies silently (no error, no toast, text unchanged). Cancel
     // it: the text is about to be replaced wholesale, and replaceEditorText
     // runs its own immediate proofread afterwards.
-    cancelPendingProofread();
+    const resumeProofread = cancelPendingProofread?.() === true
+      ? scheduleProofread
+      : previousResumeProofread;
+    const shouldPreview = previewEnabled;
     const req = supersede.begin();
     lastRewriteSeq = req.id;
     let rw = null;
+    let rewriteFailed = false;
     setRewriteBusy(true);
     try {
       setStatus("ok", "Rewriting…");
@@ -123,12 +194,19 @@ export function initRewrite({ els, supersede, replaceEditorText, setStatus, show
       if (spec.context) rewriteOpts.context = spec.context;
       const rewritten = await rw.rewrite(text, rewriteOpts);
       if (!req.isCurrent()) return; // a newer request superseded this one
-      // No preview step — undo is the safety net. replaceEditorText
-      // owns the follow-up proofread (immediate, debounce cancelled).
-      replaceEditorText(rewritten);
-      showUndoToast("Rewrote text");
+      if (typeof rewritten !== "string") throw new Error("Rewrite returned invalid text");
+      if (shouldPreview) {
+        showPreview(text, rewritten, req, resumeProofread);
+        setStatus("ok", "Rewrite ready for review");
+      } else {
+        // replaceEditorText owns the follow-up proofread (immediate,
+        // debounce cancelled) and the native undo entry.
+        replaceEditorText(rewritten);
+        showUndoToast("Rewrote text");
+      }
     } catch (e) {
       if (e.name === "AbortError") return;
+      rewriteFailed = true;
       if (req.isCurrent()) setStatus("error", `Rewrite failed: ${e.message || e}`);
     } finally {
       req.release();
@@ -139,7 +217,10 @@ export function initRewrite({ els, supersede, replaceEditorText, setStatus, show
       // (replaceEditorText fires `input`) and the slot's controller is taken
       // over when a *proofread* supersedes the rewrite — both would strand the
       // buttons disabled. Hence the rewrite-only sequence.
-      if (req.id === lastRewriteSeq) setRewriteBusy(false);
+      if (req.id === lastRewriteSeq) {
+        setRewriteBusy(false);
+        if (!pendingPreview && !rewriteFailed) setStatus("ok", "Ready");
+      }
     }
   }
 
@@ -280,7 +361,35 @@ export function initRewrite({ els, supersede, replaceEditorText, setStatus, show
   els.newPromptBtn.addEventListener("click", showPromptForm);
   els.promptSave.addEventListener("click", savePromptForm);
   els.promptCancel.addEventListener("click", hidePromptForm);
+  els.rewritePreviewToggle?.addEventListener("change", async () => {
+    previewEnabled = !!els.rewritePreviewToggle.checked;
+    const hadPreview = !!pendingPreview;
+    const resumeProofread = pendingPreview?.resumeProofread;
+    if (!previewEnabled) {
+      clearPreview();
+      if (hadPreview) setStatus("ok", "Ready");
+      resumeProofread?.();
+    }
+    try {
+      await globalThis.chrome?.storage?.local?.set({ [PREVIEW_KEY]: previewEnabled });
+    } catch { /* a failed preference write leaves this session's choice active */ }
+  });
+  els.rewritePreviewAccept?.addEventListener("click", acceptPreview);
+  els.rewritePreviewReject?.addEventListener("click", rejectPreview);
+  els.rewritePreview.addEventListener("cancel", rejectPreview);
+  els.rewritePreview.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      rejectPreview();
+    }
+  });
 
-  initRewriter(); // fire and forget — gates the dropdown when availability answers
-  return { refresh: initRewriter };
+  // Load the local preference before exposing the dropdown, so a fast
+  // availability response cannot race a stored opt-in and apply unexpectedly.
+  const init = async () => {
+    await previewPreferenceReady;
+    await initRewriter();
+  };
+  init(); // fire and forget — gates the dropdown when availability answers
+  return { refresh: initRewriter, clearPreview };
 }

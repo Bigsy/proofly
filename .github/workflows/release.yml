@@ -16,7 +16,13 @@ permissions:
   contents: write
 
 jobs:
+  checks:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yml
+
   release:
+    needs: checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,9 +31,6 @@ jobs:
           node-version: lts/*
           cache: npm
       - run: npm ci
-      - run: npm test
-      - name: Check Harper size and performance budgets
-        run: npm run verify:harper
 
       - name: Bump version, commit and tag
         id: bump

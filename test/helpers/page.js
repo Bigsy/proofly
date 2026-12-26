@@ -151,7 +151,7 @@ function installDownloadStub() {
 export const NOW = new Date("2026-06-08T12:00:00").getTime();
 
 // Installs fake timers and resolves once init() has settled.
-export async function loadPage({ text = "", mock = null, rewriter = null, storage = {}, notes = [] } = {}) {
+export async function loadPage({ text = "", mock = null, rewriter = null, storage = {}, localStorage = {}, notes = [] } = {}) {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   document.documentElement.innerHTML = innerHtml;
@@ -160,7 +160,7 @@ export async function loadPage({ text = "", mock = null, rewriter = null, storag
   Element.prototype.scrollIntoView = vi.fn();
 
   installExecCommandStub();
-  const chrome = installChromeStorageStub(storage);
+  const chrome = installChromeStorageStub(storage, localStorage);
   // Existing fixture tests script results through MockProofreader. Adapt that
   // mock at the new runtime-message boundary so the assertions keep testing
   // side-panel behaviour rather than Harper engine output.

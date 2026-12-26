@@ -17,8 +17,9 @@ import {
 } from "../../lib/corrections.js";
 import { candidateWord, createMatcher, filterCorrections, isEligible } from "../../lib/dictionary.js";
 import { addWord, loadDictionary, onDictionaryChanged } from "../../lib/dictionary-store.js";
-import { originPattern, samePattern } from "../../lib/sites.js";
+import { documentOriginPattern, samePattern } from "../../lib/sites.js";
 import { disableHarperRule, onProofingSettingsChanged } from "../../lib/proofing-settings-store.js";
+import { PAGE_SITE_PREFERENCE_CHANGED } from "../../lib/storage-broker.js";
 import { createSupersedeSlot } from "../../lib/supersede.js";
 import { adapterForField } from "./adapters/index.js";
 import {
@@ -84,6 +85,7 @@ let dictMatcher = createMatcher([]);
 let unsubscribeDictionary = null;
 let unsubscribeAdapterFlags = null;
 let unsubscribeProofingSettings = null;
+let runtimeMessageListener = null;
 
 // ---------- temporary ignores ----------
 // Dismiss is deliberately weaker than the dictionary: it remembers one
@@ -584,6 +586,22 @@ function init() {
   loadEditorAdapterFlags().then((flags) => { if (!torndown) applyAdapterFlags(flags); });
   unsubscribeAdapterFlags = watchEditorAdapterFlags((flags) => { if (!torndown) applyAdapterFlags(flags); });
 
+  if (globalThis.chrome?.runtime?.onMessage) {
+    const pattern = documentOriginPattern({
+      href: location.href, origin: window.origin, referrer: document.referrer,
+    });
+    runtimeMessageListener = (msg) => {
+      if (msg?.type === "proofly:teardown" && (!msg.pattern || samePattern(msg.pattern, pattern))) {
+        teardownPageProofly();
+      } else if (msg?.type === PAGE_SITE_PREFERENCE_CHANGED
+        && samePattern(msg.pattern, pattern) && activeSession && !torndown) {
+        activeSession.invalidate();
+        scheduleLint();
+      }
+    };
+    chrome.runtime.onMessage.addListener(runtimeMessageListener);
+  }
+
   document.addEventListener("focusin", onFocusIn, true);
   document.addEventListener("focusout", onFocusOut, true);
   document.addEventListener("input", onInput, true);
@@ -619,6 +637,10 @@ export function teardownPageProofly() {
   unsubscribeDictionary = null;
   unsubscribeAdapterFlags = null;
   unsubscribeProofingSettings = null;
+  if (runtimeMessageListener) {
+    chrome.runtime?.onMessage?.removeListener?.(runtimeMessageListener);
+    runtimeMessageListener = null;
+  }
   document.removeEventListener("focusin", onFocusIn, true);
   document.removeEventListener("focusout", onFocusOut, true);
   document.removeEventListener("input", onInput, true);
@@ -636,19 +658,17 @@ export function teardownPageProofly() {
   window.removeEventListener("blur", suspendPage);
   window.removeEventListener("focus", resumePage);
   renderer.destroy();
+  // Allow bootstrap to restart this cached module if the site is re-enabled.
+  if (globalThis.window) window.__prooflyPageLoaded = false;
 }
 
-if (globalThis.chrome?.runtime?.onMessage) {
-  chrome.runtime.onMessage.addListener((msg) => {
-    // Disable is a BROADCAST (the SW has already lost the host permission it
-    // would need to find this tab by URL), so check the pattern is ours.
-    // Port-insensitively: an adopted pattern may carry a port, our own
-    // derivation never does (see samePattern).
-    if (msg?.type === "proofly:teardown"
-      && (!msg.pattern || samePattern(msg.pattern, originPattern(location.href)))) {
-      teardownPageProofly();
-    }
-  });
+// The bootstrap module is cached by Chrome. Re-enable an already-open tab by
+// reusing this module's renderer and coordinators after teardown.
+export function restartProoflyPage() {
+  if (!torndown) return;
+  torndown = false;
+  renderQueued = false;
+  init();
 }
 
 init();

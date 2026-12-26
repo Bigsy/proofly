@@ -11,7 +11,7 @@
 // permission grant/removal — so a synced-but-ungranted site is never
 // silently broken (the popup labels it "enabled on another device").
 
-import { asSiteMap, originPattern, patternLabel, SITES_KEY } from "./lib/sites.js";
+import { asSiteMap, originPattern, patternLabel, samePattern, SITES_KEY } from "./lib/sites.js";
 import {
   isDictionaryStorageChange, loadDictionary, setDictionarySyncEnabledDirect, updateDictionary,
 } from "./lib/dictionary-store.js";
@@ -30,14 +30,23 @@ import {
 import { WEIRPACK_SYNC_SETTINGS_KEY } from "./lib/weirpack-sync-settings.js";
 import {
   DICTIONARY_SYNC_SET, PAGE_ADAPTER_FLAGS_CHANGED, PAGE_DICTIONARY_CHANGED, PAGE_DICTIONARY_UPDATE,
-  PAGE_PROOFING_SETTINGS_CHANGED, PAGE_RULE_DISABLE, PAGE_RULE_RESTORE, PAGE_STORAGE_GET,
+  PAGE_PROOFING_SETTINGS_CHANGED, PAGE_RULE_DISABLE, PAGE_RULE_RESTORE, PAGE_SITE_PREFERENCE_CHANGED,
+  PAGE_SITE_GUARD, PAGE_STORAGE_GET,
 } from "./lib/storage-broker.js";
+import {
+  filterSiteCorrections, normalizeSitePreferences, SITE_PREFERENCES_KEY,
+} from "./lib/site-preferences.js";
+import { createHarperRouter } from "./lib/harper-router.js";
 
 const HARPER_OFFSCREEN_URL = "offscreen.html";
 let ruleMutationTail = Promise.resolve();
 let harperCreationPromise = null;
-let harperOperationTail = Promise.resolve();
 let dictionaryMutationTail = Promise.resolve();
+let sitePreferences = null;
+const harper = createHarperRouter({
+  readConfiguration: storedHarperConfiguration,
+  send: sendToHarper,
+});
 
 // Notes and the optional GitHub token live in extension storage. Chrome makes
 // local/sync storage available to content scripts by default, so lock both
@@ -48,12 +57,6 @@ export const storageAccessReady = Promise.all([
 ]).catch((error) => {
   console.error("storage access restriction failed:", error);
 });
-
-function enqueueHarperOperation(operation) {
-  const result = harperOperationTail.then(operation, operation);
-  harperOperationTail = result.catch(() => {});
-  return result;
-}
 
 export async function ensureHarperOffscreen() {
   if (harperCreationPromise) return harperCreationPromise;
@@ -85,6 +88,11 @@ async function hasHarperOffscreen() {
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type === PAGE_SITE_GUARD) {
+    allowPageBootstrap(_sender).then((allowed) => sendResponse({ allowed }))
+      .catch(() => sendResponse({ allowed: false }));
+    return true;
+  }
   if (message?.type === PAGE_RULE_DISABLE || message?.type === PAGE_RULE_RESTORE
     || message?.type === PAGE_STORAGE_GET
     || message?.type === PAGE_DICTIONARY_UPDATE
@@ -97,7 +105,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message?.type?.startsWith("harper:") || message.target === "harper:offscreen") {
     return undefined;
   }
-  forwardHarperRequest(message)
+  forwardHarperRequest(message, _sender)
     .then(sendResponse)
     .catch((error) => sendResponse({
       type: "harper:error",
@@ -106,6 +114,27 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     }));
   return true;
 });
+
+// Use Chrome's sender for both activation and preference lookup. Inherited
+// documents can have an opaque URL. Never use the parent tab's site for an
+// unrelated HTTP frame.
+function senderPattern(sender) {
+  return originPattern(sender?.url) ?? originPattern(sender?.origin)
+    ?? (/^about:(?:blank|srcdoc)(?:[?#]|$)/.test(sender?.url) ? originPattern(sender?.tab?.url) : null);
+}
+
+// Live all-frame injection may reach other granted origins. Only confirm
+// the requesting frame's own site, keeping the list inside the worker.
+async function allowPageBootstrap(sender) {
+  const requested = senderPattern(sender);
+  if (!requested) return false;
+  await storageAccessReady;
+  const data = await chrome.storage.sync.get(SITES_KEY);
+  const intent = asSiteMap(data?.[SITES_KEY]);
+  const intendedPattern = Object.keys(intent)
+    .find((pattern) => intent[pattern] && samePattern(pattern, requested));
+  return !!intendedPattern && await chrome.permissions.contains({ origins: [intendedPattern] });
+}
 
 export async function pageStorageSnapshot() {
   await storageAccessReady;
@@ -193,36 +222,19 @@ async function sendToHarper(message) {
   return chrome.runtime.sendMessage({ ...message, target: "harper:offscreen" });
 }
 
-async function configureHarperFromStorageNow() {
-  const config = await storedHarperConfiguration();
-  return sendToHarper({ type: "harper:configure", ...config });
-}
+export const configureHarperFromStorage = harper.configure;
 
-export function configureHarperFromStorage() {
-  return enqueueHarperOperation(configureHarperFromStorageNow);
-}
-
-export function forwardHarperRequest(message) {
-  if (!["harper:lint", "harper:rules"].includes(message?.type)) return sendToHarper(message);
-  return enqueueHarperOperation(async () => {
-    let configured = await configureHarperFromStorageNow();
-    if (configured?.type === "harper:error") return configured;
-    let result = await sendToHarper({
-      ...message,
-      dialect: configured.dialect,
-      configurationRevision: configured.configurationRevision,
-    });
-    if (result?.type === "harper:error" && result.error?.code === "stale_configuration") {
-      configured = await configureHarperFromStorageNow();
-      if (configured?.type === "harper:error") return configured;
-      result = await sendToHarper({
-        ...message,
-        dialect: configured.dialect,
-        configurationRevision: configured.configurationRevision,
-      });
-    }
-    return result;
-  });
+export async function forwardHarperRequest(message, sender) {
+  const response = await harper.forward(message);
+  if (response?.type !== "harper:result") return response;
+  const pattern = senderPattern(sender);
+  if (!pattern) return response;
+  if (!sitePreferences) {
+    const data = await chrome.storage.sync.get(SITE_PREFERENCES_KEY);
+    // A storage event may have installed newer preferences during this read.
+    sitePreferences ??= normalizeSitePreferences(data?.[SITE_PREFERENCES_KEY]);
+  }
+  return filterSiteCorrections(response, sitePreferences[pattern]);
 }
 
 const BOOTSTRAP_JS = "page/content/bootstrap.js";
@@ -509,6 +521,9 @@ chrome.permissions.onRemoved.addListener(async ({ origins }) => {
 // down live tabs for any site whose intent was just switched off.
 chrome.storage.onChanged.addListener(async (changes, area) => {
   if (area === "local") {
+    if (isDictionaryStorageChange(changes, area) || isWeirpackStorageChange(changes)) {
+      harper.invalidate();
+    }
     if (changes[EDITOR_ADAPTER_FLAGS_KEY]) {
       await broadcastPageStorage({
         type: PAGE_ADAPTER_FLAGS_CHANGED,
@@ -536,6 +551,21 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
     return;
   }
   if (area !== "sync") return;
+  if (changes[SITE_PREFERENCES_KEY]) {
+    const next = normalizeSitePreferences(changes[SITE_PREFERENCES_KEY].newValue);
+    sitePreferences = next;
+    const before = normalizeSitePreferences(changes[SITE_PREFERENCES_KEY].oldValue);
+    const changed = new Set([...Object.keys(before), ...Object.keys(next)]);
+    for (const pattern of changed) {
+      if (before[pattern] === next[pattern]) continue;
+      await broadcastPageStorage({ type: PAGE_SITE_PREFERENCE_CHANGED, pattern });
+    }
+  }
+  const dictionaryChanged = isDictionaryStorageChange(changes, area);
+  if (dictionaryChanged || changes[PROOFING_SETTINGS_KEY]
+    || changes[WEIRPACK_SYNC_SETTINGS_KEY] || isWeirpackStorageChange(changes)) {
+    harper.invalidate();
+  }
   if (changes[SITES_KEY]) {
     const before = asSiteMap(changes[SITES_KEY].oldValue);
     const after = asSiteMap(changes[SITES_KEY].newValue);
@@ -551,7 +581,6 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
     await broadcastTeardown(dropped);
     await refreshAllTabIcons();
   }
-  const dictionaryChanged = isDictionaryStorageChange(changes, area);
   if (dictionaryChanged) {
     await broadcastPageStorage({
       type: PAGE_DICTIONARY_CHANGED,

@@ -256,8 +256,11 @@ export async function initHarperRulesPage({ els, store, loadRules }) {
     return row;
   }
 
+  const visibleRows = new Map();
   function itemRow(item) {
-    return item.labels ? choiceRow(item, items.indexOf(item)) : ruleRow(item);
+    const row = item.labels ? choiceRow(item, items.indexOf(item)) : ruleRow(item);
+    visibleRows.set(item, row);
+    return row;
   }
 
   function renderHead(shown) {
@@ -279,6 +282,7 @@ export async function initHarperRulesPage({ els, store, loadRules }) {
   }
 
   function renderList(shown) {
+    visibleRows.clear();
     if (!shown.length) {
       const empty = el("p", "placeholder",
         query ? `No rules match “${els.search.value.trim()}”.` : SCOPES[scope]?.empty ?? "No rules.");
@@ -337,13 +341,30 @@ export async function initHarperRulesPage({ els, store, loadRules }) {
     els.summary.textContent = `${rules.length} rules · ${items.filter(itemChanged).length} customised`;
   }
 
-  function render() {
+  // A settings change only affects the rows for the changed rules. The
+  // "Your changes" scope can gain or lose entire categories, so rebuild it.
+  function applySettings(next) {
+    const previous = overrides();
+    settings = next;
+    const changed = new Set([...Object.keys(previous), ...Object.keys(overrides())]
+      .filter((name) => previous[name] !== overrides()[name]));
+    if (changed.size) render(changed);
+    else renderPreferences();
+  }
+
+  function render(changed) {
     const refocus = focusTarget();
     renderPreferences();
     const shown = visible(scope);
     renderNav();
     renderHead(shown);
-    renderList(shown);
+    if (!changed || scope === "changed") {
+      renderList(shown);
+    } else {
+      for (const [item, row] of visibleRows) {
+        if (item.members.some(({ name }) => changed.has(name))) row.replaceWith(itemRow(item));
+      }
+    }
     els.reset.disabled = !Object.keys(overrides()).length;
     if (els.reset.disabled) disarmReset();
     refocus?.()?.focus();
@@ -362,12 +383,12 @@ export async function initHarperRulesPage({ els, store, loadRules }) {
     queue = queue.then(async () => {
       try {
         const current = await store.loadProofingSettings();
-        settings = await store.saveProofingSettings(patch(current));
+        applySettings(await store.saveProofingSettings(patch(current)));
         setStatus("Saved. Applies to notes and enabled websites.");
       } catch {
         setStatus("Could not save preferences. Try again.", true);
+        render(); // Roll back the optimistic switch even if storage never changed.
       }
-      render();
     });
     return queue;
   }
@@ -420,10 +441,7 @@ export async function initHarperRulesPage({ els, store, loadRules }) {
     render();
   });
   els.retry.addEventListener("click", load);
-  store.onProofingSettingsChanged((next) => {
-    settings = next;
-    render();
-  });
+  store.onProofingSettingsChanged(applySettings);
 
   function adopt(response) {
     rules = response.rules;
@@ -449,6 +467,7 @@ export async function initHarperRulesPage({ els, store, loadRules }) {
 
   async function load() {
     els.retry.hidden = true;
+    els.preferences.hidden = els.advanced.hidden = true;
     setStatus("Loading proofreading rules…");
     try {
       const [nextSettings, response] = await Promise.all([store.loadProofingSettings(), loadRules()]);
