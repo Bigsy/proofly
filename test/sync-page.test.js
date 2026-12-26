@@ -7,6 +7,8 @@ function mount() {
     <a id="repo"></a>
     <a id="tokenLink"></a>
     <input id="token" />
+    <input id="syncCredentials" type="checkbox" />
+    <span id="credentialHint"></span>
     <label id="repoWrap" hidden><select id="repoSelect"></select></label>
     <p id="connected" hidden></p>
     <button id="syncNow"></button>
@@ -37,6 +39,8 @@ function mount() {
     createRepo: document.getElementById("repo"),
     createToken: document.getElementById("tokenLink"),
     token: document.getElementById("token"),
+    syncCredentials: document.getElementById("syncCredentials"),
+    credentialHint: document.getElementById("credentialHint"),
     repoWrap: document.getElementById("repoWrap"),
     repoSelect: document.getElementById("repoSelect"),
     connected: document.getElementById("connected"),
@@ -100,6 +104,7 @@ describe("initSyncPage", () => {
       repo: "proofly-notes",
       branch: "main",
       token: "github_pat_test",
+      syncCredentials: false,
     }, undefined);
     expect(runSync).toHaveBeenCalledTimes(1);
     expect(els.connected.hidden).toBe(false);

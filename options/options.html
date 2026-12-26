@@ -236,6 +236,15 @@
             </p>
           </div>
           <div class="card sync-card">
+            <label class="toggle-setting" for="syncCredentials">
+              <span class="toggle-setting__copy">
+                <strong>Sync GitHub credentials across devices</strong>
+                <span class="muted" id="credentialHint">Keep the token and repository in this Chrome profile only.</span>
+              </span>
+              <input type="checkbox" role="switch" id="syncCredentials" aria-describedby="credentialHint" disabled />
+            </label>
+            <p class="privacy-note">Chrome stores the token in plaintext. When enabled, Chrome sync shares it
+              with your signed-in browsers. Public repositories still require approval on each device.</p>
             <!-- Setup-only UI; sync-page.js hides this block once connected. -->
             <div id="syncSetup">
               <p class="setup-links muted">
@@ -253,8 +262,7 @@
                 <select id="syncRepo"></select>
               </label>
               <p class="privacy-note">
-                Chrome sync stores the token in plaintext so your signed-in browsers can reuse it.
-                Proofly sends it only to GitHub for the repository you choose. Weirpacks are included
+                Proofly uses your token to access GitHub. Weirpacks are included
                 only if you turn on their separate toggle in the <a href="#weirpacks">Weirpacks</a> tab.
               </p>
               <details class="manual-setup">

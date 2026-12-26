@@ -60,6 +60,7 @@ export function initSyncPage({
   let pendingRecovery = null;
   let recoveryBackup = null;
   let pendingPublic = null;
+  let busy = false;
 
   function setStatus(text, kind = "muted") {
     els.status.textContent = text;
@@ -113,7 +114,9 @@ export function initSyncPage({
     renderDiagnostic(diagnostic || { message: error?.message || String(error), status: error?.status, at: Date.now() });
   }
 
-  function setBusy(busy) {
+  function setBusy(value) {
+    busy = value;
+    els.syncCredentials.disabled = busy || !!pendingPublic;
     els.token.disabled = busy;
     els.repoSelect.disabled = busy;
     els.syncNow.disabled = busy || !settings || !!pendingPublic;
@@ -152,6 +155,14 @@ export function initSyncPage({
     setStatus("Public sync is paused until you confirm.", "warning");
   }
 
+  function describeCredentials() {
+    els.credentialHint.textContent = !els.syncCredentials.checked
+      ? "Keep credentials in this profile. Enter a token on each device to sync notes through GitHub."
+      : settings
+        ? "Turning this off removes the shared credentials. Other browsers will need their own token."
+        : "Your signed-in browsers can reuse the same GitHub connection.";
+  }
+
   async function refreshPublicAccess() {
     if (!els.publicActive) return;
     const current = settings;
@@ -173,8 +184,9 @@ export function initSyncPage({
     // Connected: the setup block (token field, helper links, manual steps) is
     // finished business — collapse it so the card is just status + actions.
     if (els.setup) els.setup.hidden = !!settings;
-    els.syncNow.disabled = !settings;
-    els.disconnect.disabled = !settings;
+    els.syncCredentials.checked = settings?.syncCredentials === true;
+    describeCredentials();
+    setBusy(busy);
     if (settings) {
       els.connected.textContent = `Connected to ${settings.owner}/${settings.repo} (${settings.branch || "main"}).`;
     }
@@ -296,7 +308,7 @@ export function initSyncPage({
   function connectTo(fullName) {
     const parts = splitFullName(fullName);
     if (!parts) return setStatus("Choose a repository.", "error");
-    return connect({ ...parts, branch: "main", token });
+    return connect({ ...parts, branch: "main", token, syncCredentials: els.syncCredentials.checked });
   }
 
   async function connect(candidate, confirmation = null) {
@@ -358,6 +370,7 @@ export function initSyncPage({
   let tokenTimer = null;
   els.token.addEventListener("input", () => {
     closePublicWarning();
+    els.syncCredentials.disabled = busy;
     els.repoWrap.hidden = true;
     els.repoSelect.textContent = "";
     clearTimeout(tokenTimer);
@@ -365,6 +378,24 @@ export function initSyncPage({
   });
 
   els.repoSelect.addEventListener("change", () => connectTo(els.repoSelect.value));
+
+  els.syncCredentials.addEventListener("change", async () => {
+    const enabled = els.syncCredentials.checked;
+    describeCredentials();
+    if (!settings) return;
+    setBusy(true);
+    try {
+      settings = await settingsStore.setCredentialSync(settings, enabled);
+      renderSettings();
+      setStatus(enabled ? "Credentials saved to Chrome sync." : "Credentials now stay in this profile.", "ok");
+    } catch (error) {
+      settings = await settingsStore.loadSyncSettings();
+      renderSettings();
+      setStatus(`Could not move credentials. ${error.message}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  });
 
   els.publicInput?.addEventListener("input", () => {
     els.confirmPublic.disabled = !publicNameMatches();
@@ -374,6 +405,7 @@ export function initSyncPage({
   });
   els.cancelPublic?.addEventListener("click", () => {
     closePublicWarning();
+    setBusy(false);
     if (!settings && repos.length <= 1) {
       els.token.value = "";
       token = "";
@@ -446,6 +478,7 @@ export function initSyncPage({
   els.createRepo.href = CREATE_REPO_URL;
   els.createToken.href = CREATE_TOKEN_URL;
 
+  setBusy(true);
   renderSettings();
   const ready = Promise.all([
     settingsStore.loadSyncSettings(),
@@ -455,6 +488,7 @@ export function initSyncPage({
     settings = loaded;
     recoveryBackup = backup;
     renderSettings();
+    setBusy(false);
     renderDiagnostic(settings ? diagnostic : null);
     updateBackupButton();
     if (settings && diagnostic) setStatus("Connected — sync needs attention", "warning");

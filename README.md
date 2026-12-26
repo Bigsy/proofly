@@ -279,7 +279,8 @@ Setup:
    description and `contents:write` permission.
 3. On GitHub, choose **Only select repositories**, select your notes repo, then
    generate and copy the token.
-4. Paste the token into **Settings → Sync & backup**. A single private repo
+4. In **Settings → Sync & backup**, choose whether to sync credentials across
+   devices, then paste your token. A single private repo
    connects and syncs automatically. If several repos appear, choose one.
 
 **Public repositories** expose all synced notes and any synced Weirpacks to
@@ -294,19 +295,20 @@ that repository and branch in this Chrome profile. Repeat on each device.
 **Turn off public sync** revokes approval here and leaves existing files on
 GitHub. Disconnecting also clears local approval.
 
-The token is saved in `chrome.storage.sync` so your signed-in Chromes can pick
-up the same sync settings. Be aware what that means: the token is stored **in
-plaintext** in Chrome's extension sync storage (that's how it follows you
-across devices — Proofly has no server to hold it for you). Proofly restricts
-both extension storage areas to trusted extension pages and its service worker;
-the website content script receives only dictionary words, proofing settings,
-and adapter flags through a narrow message boundary; notes, credentials, and
-Weirpacks stay in trusted extension contexts. This does not encrypt the profile:
-anyone with access to your Chrome profile could still read the token, so scope
-it accordingly and use a
-fine-grained token that can access only the notes repo and only
-**Contents: read/write**, and set an expiry.
-Disconnect clears the token from Proofly and keeps local notes.
+**Credential storage** is separate from notes sync. New connections keep the
+token and repository in this Chrome profile by default. To sync notes on
+another device, connect it to the same repository using its own token.
+
+Turn on **Sync GitHub credentials across devices** to share the connection
+using Chrome sync. Existing synced connections keep this setting on. Turning
+it off moves the credentials to this profile and removes the shared copy.
+Browsers relying on that copy will need to reconnect. Disconnecting clears
+the active credentials and keeps local notes.
+
+Proofly stores tokens in plaintext in either storage area, restricted to
+trusted extension contexts. Anyone with access to the Chrome profile may
+still be able to read the token. Use an expiring fine-grained token scoped
+to the notes repository with **Contents: read/write**.
 
 Privacy: notes leave the device only if you enable this feature, and then they
 go only to the GitHub repository and account you configured. Proofly has no

@@ -194,6 +194,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 input::placeholder, textarea::placeholder { color: var(--muted); }
 
 .setup-links { margin: 0 0 4px; }
+.sync-card > .privacy-note { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
 .setup-links a,
 .privacy-note a { color: var(--accent); }
 .field {

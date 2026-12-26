@@ -1,6 +1,6 @@
 # Proofly Privacy Policy
 
-Last updated: December 14, 2026
+Last updated: December 26, 2026
 
 Proofly is a Chrome extension for private, on-device proofreading. The extension
 does not operate a server, does not sell user data, and does not use user data
@@ -45,8 +45,13 @@ in each Chrome profile. The approval stays in local extension storage and is
 specific to the connection, repository and branch. You can revoke it in
 **Settings → Sync & backup**. This leaves existing files and history on GitHub.
 
-The token is stored in plaintext in Chrome sync storage so your signed-in Chrome profiles can
-reuse the same sync settings. Proofly restricts its local and sync storage areas
+New connections keep the token and repository settings in this Chrome
+profile by default. **Sync GitHub credentials across devices** shares them
+through Chrome sync. Existing synced connections keep sharing credentials
+until you turn this off. Turning it off keeps a local copy and removes the
+shared credentials, so other browsers using them will need to reconnect.
+
+The token is stored in plaintext in either mode. Proofly restricts its local and sync storage areas
 to trusted extension pages and the service worker. Website content scripts
 receive only the dictionary words, proofing settings, and adapter flags needed
 for in-page proofreading; they cannot read notes, imported Weirpacks, or GitHub
@@ -65,8 +70,8 @@ Proofly sends your token to GitHub during setup and sync. GitHub receives note
 data and, if enabled separately, Weirpacks when you sync them.
 
 Chrome may sync extension storage, such as your custom dictionary, custom
-prompts, proofreading preferences, imported Weirpacks, enabled-site list, and optional GitHub sync
-settings, between Chrome profiles signed in to the same Google account
+prompts, proofreading preferences, imported Weirpacks, enabled-site list, and
+GitHub credentials when sharing is enabled, between Chrome profiles signed in to the same Google account
 according to your Chrome sync settings.
 
 ## Permissions

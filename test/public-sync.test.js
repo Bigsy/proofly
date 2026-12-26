@@ -71,7 +71,7 @@ describe("public repository approval", () => {
 
   it("keeps approval local and scoped to the connection, branch and repo identity", async () => {
     const { storage } = installChromeStorageStub();
-    const saved = await saveSyncSettings(settings, confirmation);
+    const saved = await saveSyncSettings({ ...settings, syncCredentials: true }, confirmation);
     expect(await loadSyncSettings()).toEqual(saved);
     await expect(validateSyncRepo(client(), saved)).resolves.toMatchObject({ repo });
     for (const change of [{ connectionId: "other" }, { branch: "other" }]) {
@@ -96,7 +96,7 @@ describe("public repository approval", () => {
   it("does not authorize uploads when saving the connection fails", async () => {
     const { storage } = installChromeStorageStub();
     storage.sync.set.mockRejectedValueOnce(new Error("quota exceeded"));
-    const configured = { ...settings, connectionId: "existing" };
+    const configured = { ...settings, connectionId: "existing", syncCredentials: true };
     await expect(saveSyncSettings(configured, confirmation)).rejects.toThrow(/quota/);
     await expect(validateSyncRepo(client(), configured)).rejects.toThrow(/paused/);
   });
@@ -131,6 +131,40 @@ async function openSettings({ connected = false, repos = [repo] } = {}) {
 }
 
 describe("Settings public repository warning", () => {
+  it("keeps new tokens local unless the user shares them and supports moving them back", async () => {
+    await openSettings();
+    const toggle = byId("syncCredentials");
+    expect(toggle.checked).toBe(false);
+    expect(toggle.disabled).toBe(true);
+    await type("publicSyncInput", "me/notes");
+    byId("confirmPublicSync").click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(chrome.storage.sync.set).not.toHaveBeenCalled();
+    expect((await loadSyncSettings()).syncCredentials).toBe(false);
+    expect(toggle.disabled).toBe(false);
+    toggle.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await loadSyncSettings()).syncCredentials).toBe(true);
+    expect(toggle.checked).toBe(true);
+    expect(byId("publicSyncActive").hidden).toBe(false);
+    toggle.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await loadSyncSettings()).syncCredentials).toBe(false);
+    expect(await chrome.storage.sync.get(SYNC_SETTINGS_KEY)).toEqual({});
+    expect(toggle.checked).toBe(false);
+  });
+
+  it("keeps an existing shared token enabled and reports a failed move", async () => {
+    await openSettings({ connected: true });
+    const toggle = byId("syncCredentials");
+    expect(toggle.checked).toBe(true);
+    chrome.storage.local.set.mockRejectedValueOnce(new Error("quota"));
+    toggle.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(toggle.checked).toBe(true);
+    expect(byId("syncStatus").textContent).toContain("Could not move credentials");
+  });
+
   it("never connects from a pasted token or mistyped name and lets the user cancel", async () => {
     const api = await openSettings();
     expect(byId("publicSyncWarning").hidden).toBe(false);

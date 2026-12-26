@@ -16,7 +16,7 @@ import {
 } from "../lib/sync-diagnostics.js";
 import {
   clearSyncSettings, loadSyncSettings, onSyncSettingsChanged, publicApprovalFor,
-  revokePublicSync, saveSyncSettings, validateSyncRepo,
+  revokePublicSync, saveSyncSettings, setCredentialSync, validateSyncRepo,
 } from "../lib/sync-settings.js";
 import { initDictionaryPage } from "../ui/dictionary-page.js";
 import { initDocumentsPage } from "../ui/documents-page.js";
@@ -120,6 +120,8 @@ initSyncPage({
     createToken: $("createTokenLink"),
     setup: $("syncSetup"),
     token: $("syncToken"),
+    syncCredentials: $("syncCredentials"),
+    credentialHint: $("credentialHint"),
     repoWrap: $("syncRepoWrap"),
     repoSelect: $("syncRepo"),
     publicWarning: $("publicSyncWarning"),
@@ -154,6 +156,7 @@ initSyncPage({
   settingsStore: {
     loadSyncSettings,
     saveSyncSettings,
+    setCredentialSync,
     clearSyncSettings,
     onSyncSettingsChanged,
     publicApprovalFor,

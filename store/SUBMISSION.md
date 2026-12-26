@@ -71,7 +71,9 @@ servers.
 
 Notes sync is optional and off by default. Proofly uses the user-provided
 GitHub token to discover repositories, check visibility and sync notes and
-optionally Weirpacks. Proofly recommends a private repo. Public sync pauses
+optionally Weirpacks. New connections store credentials locally by default.
+Users can opt into sharing credentials through Chrome sync. Existing shared
+connections retain their setting. Proofly recommends a private repo. Public sync pauses
 until the user types the repository name and confirms in each Chrome profile.
 Proofly has no sync server.
 
