@@ -21,6 +21,61 @@ it("rejects indirect cycles and pauses just the affected rules if synced indepen
   expect(withReplacements("a b c Github", [], combined).map((c) => c.correction)).toEqual(["GitHub"]);
 });
 
+const word = rule("email", "e-mail");
+const phrase = rule("e-mail address", "email address");
+
+it.each([
+  [word, phrase],
+  [phrase, word],
+  [word, rule("Work e-mail", "Work email")],
+  [word, rule("😀 Work e-mail address", "😀 Work email address")],
+  [word, rule("e-mail or e-mail", "email or email")],
+  [rule("work email", "work e-mail"), phrase],
+  [phrase, rule("work email", "work e-mail")],
+  [rule("post code", "postcode"), rule("Your postcode.", "Your post code.")],
+  [rule("C++", "C plus plus"), rule("Use C plus plus!", "Use C++!")],
+])("detects a whole-term reversal between %j and %j", async (first, second) => {
+  await saveReplacement(first.find, first.suggest);
+  await expect(saveReplacement(second.find, second.suggest)).rejects.toThrow(/loop/);
+  expect(await loadReplacements()).toEqual([first]);
+  expect(replacementCycles([first, second, term])).toEqual(new Set([first.find, second.find]));
+});
+
+it("does not reject ordinary overlaps, substrings or self-protected expansions", () => {
+  for (const pair of [
+    [rule("work email", "work e-mail"), rule("home e-mail address", "home email address")],
+    [word, rule("e-mail address", "email account")],
+    [word, rule("e-mail address", "Email address")],
+    [word, rule("mye-mail address", "myemail address")],
+    [word, rule("πe-mail", "πemail")],
+    [word, rule("e-mail_2", "email_2")],
+    [rule("Acme", "Acme Inc."), rule("Acme Inc. Inc.", "Acme Inc.")],
+  ]) expect(replacementCycles(pair)).toEqual(new Set());
+});
+
+it("finds a word chain that restores a phrase without pausing incoming rules", () => {
+  const rules = [rule("email", "eml"), rule("eml", "e-mail"), phrase, rule("mail", "eml")];
+  expect(replacementCycles(rules)).toEqual(new Set(["email", "eml", phrase.find]));
+});
+
+it("checks the edited list and rejects a conflicting batch without partial writes", async () => {
+  await saveReplacement(word.find, word.suggest);
+  await saveReplacement(phrase.find, "contact");
+  await expect(saveReplacement(phrase.find, phrase.suggest, "contact")).rejects.toThrow(/loop/);
+  await removeReplacement(phrase.find);
+  await expect(importReplacements([term, phrase])).rejects.toThrow(/loop/);
+  expect(await loadReplacements()).toEqual([word]);
+});
+
+it("leaves the local copy intact if a phrase reversal arrives on another browser", async () => {
+  await setReplacementSync(false);
+  await saveReplacement(phrase.find, phrase.suggest);
+  await chrome.storage.sync.set({ "customReplacement:email": "e-mail" });
+  await expect(setReplacementSync(true)).rejects.toThrow(/loop/);
+  expect(await loadReplacementState()).toEqual({ rules: [phrase], sync: false });
+  expect(await chrome.storage.sync.get(null)).toEqual({ "customReplacement:email": "e-mail" });
+});
+
 it("transfers only replacement pairs, skips exact duplicates and validates before writing", async () => {
   const json = serializeReplacements([{ ...term, extra: "secret" }, rule("C++", "C plus plus")]);
   expect(json).not.toContain("secret");

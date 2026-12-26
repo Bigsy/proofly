@@ -78,3 +78,21 @@ it("previews literal wording safely and explains a loop before saving", async ()
   await chrome.storage.sync.set({ "customReplacement:e-mail": "email" });
   await vi.waitFor(() => expect(els.list.querySelectorAll(".replacement-paused")).toHaveLength(2));
 });
+
+it("warns about a phrase reversal, pauses synced conflicts and resumes after editing", async () => {
+  const els = await setup({ "customReplacement:email": "e-mail" });
+  els.find.value = "e-mail address";
+  els.suggest.value = "email address";
+  els.suggest.dispatchEvent(new Event("input", { bubbles: true }));
+  expect(els.preview.textContent).toContain("loop");
+  els.save.click();
+  await vi.waitFor(() => expect(els.status.textContent).toContain("loop"));
+  expect(chrome.storage.sync.set).not.toHaveBeenCalled();
+  await chrome.storage.sync.set({ "customReplacement:e-mail address": "email address" });
+  await vi.waitFor(() => expect(els.list.querySelectorAll(".replacement-paused")).toHaveLength(2));
+  els.list.querySelector('[aria-label="Edit replacement for e-mail address"]').click();
+  els.suggest.value = "contact address";
+  els.save.click();
+  await vi.waitFor(() => expect(els.list.querySelectorAll(".replacement-paused")).toHaveLength(0));
+  expect(els.list.textContent).toContain("contact address");
+});

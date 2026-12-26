@@ -116,9 +116,11 @@ is enabled.
   respects the spelling and capitalisation of the preferred phrase.
   These rules apply to notes and sites using All suggestions or Developer
   mode. A live preview shows the proposed change before you save.
-  Proofly rejects exact replacement loops, such as `email` → `e-mail` →
-  `email`. If a loop arrives through Chrome sync, its rules pause until
-  you edit or remove one of them.
+  Proofly checks for loops when you save or import rules. This includes
+  a word rule that undoes a phrase rule, such as `email` → `e-mail` and
+  `e-mail address` → `email address`. If conflicting rules arrive through
+  Chrome sync or were saved in an older version, they appear as **Paused**
+  until you edit or remove one of them. Other rules stay active.
 
   **Sync replacements with Chrome** is on by default and independent of
   dictionary sync. Switch it off to work on a browser-only copy. Existing

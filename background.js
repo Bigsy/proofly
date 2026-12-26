@@ -37,7 +37,7 @@ import {
   filterSiteCorrections, normalizeSitePreferences, SITE_PREFERENCES_KEY,
 } from "./lib/site-preferences.js";
 import { loadReplacements, replacementsChanged } from "./lib/replacements-store.js";
-import { withReplacements } from "./lib/replacements.js";
+import { replacementCycles, withReplacements } from "./lib/replacements.js";
 import { createHarperRouter } from "./lib/harper-router.js";
 
 const HARPER_OFFSCREEN_URL = "offscreen.html";
@@ -242,18 +242,23 @@ export async function forwardHarperRequest(message, sender) {
 
   // Only matching edits cross into the page. Never include the user's
   // replacement list in the storage broker or the offscreen configuration.
-  const pending = replacementRules ??= loadReplacements();
-  let rules;
+  // The cycle check depends only on the rule snapshot. Reuse it across
+  // keystrokes and document windows until storage invalidates the promise.
+  const pending = replacementRules ??= loadReplacements().then((rules) => ({
+    rules, paused: replacementCycles(rules),
+  }));
+  let snapshot;
   try {
-    rules = await pending;
+    snapshot = await pending;
   } catch {
     // A transient storage read must not break normal Harper proofreading.
     if (pending === replacementRules) replacementRules = null;
     return response;
   }
   if (pending !== replacementRules) return { type: "harper:stale", requestId: message.requestId };
+  const { rules, paused } = snapshot;
   if (!rules.length) return response;
-  return { ...response, corrections: withReplacements(message.text, response.corrections, rules) };
+  return { ...response, corrections: withReplacements(message.text, response.corrections, rules, paused) };
 }
 
 const BOOTSTRAP_JS = "page/content/bootstrap.js";

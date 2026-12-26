@@ -64,6 +64,19 @@ it("only applies to visible prose in Developer mode", () => {
   expect(applyCorrections(text, fixes)).toBe(text.replace("[Github]", "[GitHub]"));
 });
 
+it("never alternates a phrase on repeated Apply all and keeps other suggestions", () => {
+  const rules = [github, { find: "email", suggest: "e-mail" },
+    { find: "e-mail address", suggest: "email address" }];
+  for (const address of ["email address", "e-mail address"]) {
+    const text = `Github uses my ${address}. It is wierd.`;
+    const startIndex = text.indexOf("wierd");
+    const spelling = { startIndex, endIndex: startIndex + 5, correction: "weird", types: ["spelling"] };
+    const once = applyCorrections(text, matches(text, rules, [spelling]));
+    expect(once).toBe(`GitHub uses my ${address}. It is weird.`);
+    expect(matches(once, rules)).toEqual([]);
+  }
+});
+
 it("applies a phrase crossing the trusted window seam once and rejects clipped words", () => {
   expect(MAX_FIND).toBeLessThan(DOCUMENT_WINDOW_OVERLAP_CODE_UNITS / 2);
   const text = " ".repeat(3897) + "Github Pages" + " ".repeat(800);

@@ -254,6 +254,44 @@ test("local replacement rules preview, round-trip through JSON and reject loops"
   await page.close();
 });
 
+test("a synced phrase reversal pauses in Settings and cannot reverse Apply all", async () => {
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${extensionId}/options/options.html`);
+  const keys = ["customReplacement:email", "customReplacement:e-mail address"];
+  const page = await openPanel();
+  try {
+    if (await page.locator("#library").isVisible()) await page.locator("#newDocBtn").click();
+    await options.evaluate(([word]) => chrome.storage.sync.set({ [word]: "e-mail" }), keys);
+    await expect(options.locator(".replacement-row").filter({ hasText: "e-mail" })).toHaveCount(1);
+    await options.locator("#replacementFind").fill("e-mail address");
+    await options.locator("#replacementSuggest").fill("email address");
+    await expect(options.locator("#replacementPreview")).toContainText("loop");
+    await options.locator("#replacementSave").click();
+    await expect(options.locator("#replacementStatus")).toContainText("loop");
+
+    // Simulate a pair created by an older build on a second browser.
+    await options.evaluate(([, phrase]) => chrome.storage.sync.set({ [phrase]: "email address" }), keys);
+    await expect(options.locator(".replacement-paused")).toHaveCount(2);
+    await page.bringToFront();
+    const editor = page.locator("#editor");
+    await editor.fill("My email address is new. This is wierd.");
+    await expect(page.locator("#summary")).toHaveText("1 correction suggested.", { timeout: 10_000 });
+    await page.locator("#summary").click();
+    await page.locator("#applyBtn").click();
+    await expect(editor).toHaveValue("My email address is new. This is weird.");
+    await expect(page.locator("#applyBtn")).toBeDisabled();
+
+    await options.evaluate(([, phrase]) => chrome.storage.sync.remove(phrase), keys);
+    await expect(options.locator(".replacement-paused")).toHaveCount(0);
+    await expect(page.locator(".badge--customreplacement")).toHaveCount(1);
+    await expect(editor).toHaveValue("My email address is new. This is weird.");
+  } finally {
+    await options.evaluate((rules) => chrome.storage.sync.remove(rules), keys);
+    await page.close();
+    await options.close();
+  }
+});
+
 test("pinned notes and find and replace survive real edits and native undo", async () => {
   const testInfo = test.info();
   const page = await openPanel();

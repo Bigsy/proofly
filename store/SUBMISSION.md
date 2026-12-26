@@ -122,10 +122,6 @@ Data use certifications:
 
 ## Upload Package
 
-Run:
-
-```sh
-npm run pack:store
-```
-
-Upload the zip written to `dist/`, not the repository root.
+Run `npm run pack:store` from the committed release and upload the printed
+`dist/store/proofly-v<version>.zip` file. ZIPs under `dist/dev/` are for
+local testing only. See [Packaging](README.md#packaging) for the release steps.

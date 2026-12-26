@@ -19,8 +19,11 @@ Pinned engine: Harper 3.2.0. Last updated: 2026-12-26.
 - `npm run verify:harper`: 20 MiB installed, 9 MiB compressed, 1.5 s cold, and
   100 ms warm-4k budgets. GitHub Actions runs this check on push and before
   the release workflow bumps the version or creates a tag.
-- `npm run lint` and `npm run pack:store`: source hygiene, pinned asset hashes,
-  third-party notices, and upload archive contents.
+- `npm run lint` checks source hygiene. Use `npm run pack:dev` for local
+  builds, then `npm run pack:store` from the committed release for the
+  [versioned upload ZIP](store/README.md#packaging). Both check vendor hashes.
+  The packaging tests exercise clean builds, changed files, duplicate versions,
+  legacy archives and the release workflow's machine-readable output.
 
 ## Proofreading quality across Harper releases
 
@@ -352,3 +355,17 @@ and size checks. It uses no user data.
   Inspected the light desktop and narrow dark layouts.
 - All 35 browser tests passed. These cover JSON export and reimport, a
   disabled sync switch across reloads, blocked loops and live page updates.
+
+## Proofly 0.1.24 — 2026-12-26
+
+- All 985 unit tests and 37 browser tests passed. The Chrome Beta fixtures
+  cover pinning, find and replace, native Undo, and a pair of synced rules
+  that would otherwise alternate between “email address” and “e-mail address”.
+  Both conflicting rules paused, an unrelated spelling correction applied,
+  and removing the phrase rule reactivated the word rule.
+- Lint and Harper vendor checks passed. The 240-sentence quality comparison
+  reported no changes. Harper measured 19.90 MiB installed, 8.13 MiB
+  compressed, 523 ms cold setup and 35 ms for the warm lint.
+- The packaging suite exercises uncommitted and staged files, development
+  labelling, repeated builds, legacy ZIPs, changed contents under the same
+  version, version consistency and vendor failures in isolated repositories.

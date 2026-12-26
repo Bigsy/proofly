@@ -29,15 +29,24 @@ the Chrome Web Store privacy-field and reviewer-copy prompts.
 
 ## Packaging
 
-Create a clean upload archive with:
+Use `npm run pack:dev` while testing local changes. Each run creates a
+separate ZIP under `dist/dev/`. Chrome displays **Proofly (Development)**
+and a development version label. The source manifest stays unchanged.
 
-```sh
-npm run pack:store
-```
+For a Chrome Web Store upload, finish the extension changes, set the new
+version in `manifest.json`, `package.json` and `package-lock.json`, then commit
+them together. Run `npm run pack:store` in a full Git checkout. Upload only
+the printed `dist/store/proofly-v<version>.zip` file.
 
-The archive is written to `dist/` and intentionally excludes tests, node_modules,
-MCP/agent files, IDE settings, store artwork sources, and other development-only
-files.
+The first commit introducing a version on the branch defines its upload
+contents. The ZIP comment records that commit. Repeating an identical build
+returns the existing path. Changed extension files require a new version,
+even in a fresh checkout. Older timestamped uploads for the same version
+also block a new store build. Keep those archives for reference.
+
+Both commands check the pinned Harper files and include only the extension
+paths listed in `tools/package-store.sh`. The release workflow checks and
+packages the version commit before pushing the commit and tag together.
 
 ## Sources / rebuilding
 
