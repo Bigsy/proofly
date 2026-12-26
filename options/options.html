@@ -18,6 +18,8 @@
             aria-controls="panel-rules" aria-selected="true">Proofreading</button>
           <button id="tab-dictionary" class="tab" type="button" role="tab" data-tab="dictionary"
             aria-controls="panel-dictionary" aria-selected="false" tabindex="-1">Dictionary</button>
+          <button id="tab-sites" class="tab" type="button" role="tab" data-tab="sites"
+            aria-controls="panel-sites" aria-selected="false" tabindex="-1">Sites</button>
           <button id="tab-weirpacks" class="tab" type="button" role="tab" data-tab="weirpacks"
             aria-controls="panel-weirpacks" aria-selected="false" tabindex="-1">Weirpacks</button>
           <button id="tab-sync" class="tab" type="button" role="tab" data-tab="sync"
@@ -116,6 +118,37 @@
             </div>
           </div>
         </details>
+      </section>
+
+      <section id="panel-sites" class="panel" role="tabpanel" aria-labelledby="tab-sites" hidden>
+        <div class="setting">
+          <div class="setting__intro">
+            <h2>Website access</h2>
+            <p class="muted">Add a site from the Proofly toolbar menu. Your sites and proofreading levels sync with Chrome. Each browser needs its own permission.</p>
+            <p class="muted">Removing a site disables Proofly there on all synced browsers. You can revoke leftover permissions on this browser.</p>
+            <details class="manual-setup">
+              <summary>Proofreading levels</summary>
+              <p>All suggestions uses your <a href="#rules">proofreading rules</a>. Essentials keeps spelling, grammar and punctuation. Spelling only hides other suggestions.</p>
+              <p>Developer mode checks prose while skipping code, commands, paths and addresses.</p>
+            </details>
+          </div>
+          <div class="card">
+            <div id="siteControls">
+              <div id="siteBroad" class="site-broad" hidden>
+                <strong>All-sites access is on</strong>
+                <p class="muted">Proofly runs only on your enabled sites. Revoking this permission may pause them until you grant access individually.</p>
+              </div>
+              <div class="sites-toolbar">
+                <input id="siteSearch" type="search" placeholder="Search sites…" aria-label="Search sites" />
+                <span id="siteCount" class="muted" aria-live="polite"></span>
+              </div>
+              <ul id="siteList" class="site-list" aria-label="Website access"></ul>
+              <p id="siteEmpty" class="placeholder" hidden></p>
+            </div>
+            <p id="sitesStatus" class="muted transfer-status" role="status"></p>
+            <button id="sitesRetry" class="btn" type="button" hidden>Retry</button>
+          </div>
+        </div>
       </section>
 
       <!-- ================= Dictionary ================= -->

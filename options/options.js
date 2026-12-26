@@ -36,13 +36,28 @@ import { initWeirpackPage } from "../ui/weirpack-page.js";
 
 import { initHarperRulesPage } from "../ui/harper-rules-page.js";
 import { initSettingsTabs } from "../ui/settings-tabs.js";
+import { initSitesPage } from "../ui/sites-page.js";
+import { createSiteAccess } from "../lib/site-access.js";
 import {
   loadProofingSettings, onProofingSettingsChanged, saveProofingSettings,
 } from "../lib/proofing-settings-store.js";
 
 const $ = (id) => document.getElementById(id);
 
-const tabs = initSettingsTabs({ tablist: $("settingsTabs") });
+let sitesReady;
+const tabs = initSettingsTabs({
+  tablist: $("settingsTabs"),
+  onSelect(name) {
+    if (name !== "sites") return;
+    sitesReady ??= initSitesPage({
+      els: {
+        controls: $("siteControls"), list: $("siteList"), search: $("siteSearch"), count: $("siteCount"),
+        empty: $("siteEmpty"), broad: $("siteBroad"), retry: $("sitesRetry"), status: $("sitesStatus"),
+      },
+      access: createSiteAccess(chrome),
+    });
+  },
+});
 // A sync problem shows a dot on the Sync & backup tab from any other tab.
 new MutationObserver(() => tabs.setAttention("sync", !$("syncDiagnostic").hidden))
   .observe($("syncDiagnostic"), { attributes: true, attributeFilter: ["hidden"] });

@@ -3,7 +3,7 @@
 // links land on the right panel. Arrow keys, Home and End move between tabs
 // (automatic activation, per the WAI-ARIA tabs pattern).
 
-export function initSettingsTabs({ tablist, win = window }) {
+export function initSettingsTabs({ tablist, win = window, onSelect }) {
   const doc = tablist.ownerDocument;
   const tabs = [...tablist.querySelectorAll('[role="tab"]')];
   const panelOf = (tab) => doc.getElementById(tab.getAttribute("aria-controls"));
@@ -20,6 +20,7 @@ export function initSettingsTabs({ tablist, win = window }) {
     if (focus) chosen.focus();
     const hash = `#${chosen.dataset.tab}`;
     if (writeHash && win.location.hash !== hash) win.history.replaceState(null, "", hash);
+    onSelect?.(chosen.dataset.tab);
     return chosen.dataset.tab;
   }
 

@@ -15,6 +15,9 @@ import {
 import {
   normalizeSitePreference, normalizeSitePreferences, SITE_PREFERENCES_KEY,
 } from "../lib/site-preferences.js";
+import { createSiteAccess } from "../lib/site-access.js";
+
+const siteAccess = createSiteAccess(chrome);
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -58,14 +61,6 @@ async function writeIntent(pattern, on) {
 async function readSitePreferences() {
   const data = await chrome.storage.sync.get(SITE_PREFERENCES_KEY);
   return normalizeSitePreferences(data?.[SITE_PREFERENCES_KEY]);
-}
-
-async function writeSitePreference(pattern, mode) {
-  const preferences = await readSitePreferences();
-  const next = normalizeSitePreference(mode);
-  if (next === "all") delete preferences[pattern];
-  else preferences[pattern] = next;
-  await chrome.storage.sync.set({ [SITE_PREFERENCES_KEY]: preferences });
 }
 
 async function missingIntendedPatterns(intentMap = null) {
@@ -195,7 +190,7 @@ els.siteMode.addEventListener("change", async () => {
   if (!pattern) return;
   els.siteMode.disabled = true;
   try {
-    await writeSitePreference(pattern, els.siteMode.value);
+    await siteAccess.setMode(pattern, els.siteMode.value);
     els.developerHint.hidden = els.siteMode.value !== "developer";
     setStatus("ok", "Proofreading ready.");
   } catch {

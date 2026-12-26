@@ -1205,6 +1205,41 @@ test("Developer mode protects inline code and link targets on live and newly loa
   }
 });
 
+test("Sites settings change a live level and revoke only the selected website", async () => {
+  test.skip(!!process.env.PROOFLY_BROWSER_PROFILE || process.env.PROOFLY_USE_REAL_MODEL === "1",
+    "Exercises synced preferences in a disposable profile only");
+  const page = await context.newPage();
+  await page.goto(`${baseURL}/textarea.html`);
+  const text = "This is is wrong. This is wierd.";
+  const field = page.locator("#field");
+  await field.fill(text);
+  const issues = page.locator("#proofly-highlight-host .squiggle-box");
+  await expect(issues).toHaveCount(2, { timeout: 10_000 });
+  const options = await context.newPage();
+  try {
+    await options.goto(`chrome-extension://${extensionId}/options/options.html#sites`);
+    const row = options.locator(".site-row").filter({ hasText: "127.0.0.1" });
+    await expect(row).toContainText("Active here");
+    await row.getByRole("combobox").selectOption("spelling");
+    await expect(options.locator("#sitesStatus")).toContainText("Saved");
+    await page.bringToFront();
+    await field.focus();
+    await expect(issues).toHaveCount(1);
+    await options.bringToFront();
+    await row.getByRole("button", { name: /Remove/ }).click();
+    await row.getByRole("button", { name: /Confirm/ }).click();
+    await expect(row).toHaveCount(0);
+    await expect.poll(() => options.evaluate((pattern) =>
+      chrome.permissions.contains({ origins: [pattern] }), `${baseURL}/*`)).toBe(false);
+    await page.bringToFront();
+    await expect(page.locator("#proofly-highlight-host")).toHaveCount(0);
+    await expect(field).toHaveValue(text);
+  } finally {
+    await grantFixtureHostPermission();
+    await controllerPage.evaluate(() => chrome.storage.sync.remove("sitePreferences"));
+  }
+});
+
 // Denial path: mirrors the popup's Disable (drop synced intent, then the
 // grant) and asserts the SW side — unregistration plus the teardown
 // broadcast reaching a live tab whose squiggles are on screen. Kept LAST:

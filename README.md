@@ -185,6 +185,12 @@ a time:
    category and explanation. Applying a fix writes it back (works with
    React-style controlled inputs and Slack-style Quill textboxes).
 
+Open **Settings → Sites** to search enabled sites, set a proofreading level
+or remove a site from all synced browsers. **Activate** requests permission
+on this browser for a synced site. **Permission only** means Chrome still
+grants access here but Proofly is off for that site. You can revoke that
+grant or the separate all-sites grant here.
+
 Useful to know:
 
 - **Same privacy story** — field text is linted by the extension's packaged
@@ -334,6 +340,12 @@ GitHub. Disconnecting also clears local approval.
 **Credential storage** is separate from notes sync. New connections keep the
 token and repository in this Chrome profile by default. To sync notes on
 another device, connect it to the same repository using its own token.
+
+The local library stays the same when you change repositories. Each repository
+and branch has its own sync history, including file revisions and pending
+deletions. On upgrade, Proofly reuses older notes sync history only if the
+remote index matches. A malformed Weirpack index stops pack sync so you can
+restore a valid `weirpacks/index.json` from GitHub history before retrying.
 
 Turn on **Sync GitHub credentials across devices** to share the connection
 using Chrome sync. Existing synced connections keep this setting on. Turning

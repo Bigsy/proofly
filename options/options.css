@@ -533,6 +533,44 @@ textarea { display: block; width: 100%; }
 }
 .weirpack .btn { flex: none; padding: 6px 10px; }
 
+/* ---------- Website access ---------- */
+.sites-toolbar, .site-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sites-toolbar { justify-content: space-between; margin-bottom: 12px; }
+.sites-toolbar input { min-width: 0; flex: 0 1 320px; }
+.sites-toolbar span { white-space: nowrap; }
+.site-list { margin: 0; padding: 0; list-style: none; }
+.site-row { padding: 14px 0; border-top: 1px solid var(--border); }
+.site-row:last-child { padding-bottom: 0; }
+.site-row__info { display: grid; gap: 4px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.site-row__info strong { font-size: 13px; font-weight: 600; }
+.site-row__state { display: flex; align-items: center; gap: 6px; }
+.site-row__state::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: var(--warn);
+  border-radius: 50%;
+}
+.site-row__state--active::before { background: var(--ok); }
+.site-row select, .site-row button { font-size: 13px; padding: 7px 10px; }
+.site-row select { cursor: pointer; }
+.site-broad { padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+.site-broad p { margin: 4px 0 10px; }
+#sitesStatus.error { color: var(--error); }
+@media (min-width: 761px) and (max-width: 929px), (max-width: 590px) {
+  .site-row { flex-wrap: wrap; gap: 8px; }
+  .site-row__info { flex: 1 0 100%; }
+  .site-row select { flex: 1; }
+}
+@media (max-width: 440px) {
+  .site-row select { flex-basis: 100%; }
+  .site-row button { flex: 1; }
+}
+
 /* ---------- Proofreading rules ---------- */
 .preferences .toggle-setting { padding: 16px 20px; }
 .preferences .toggle-setting + .toggle-setting { border-top: 1px solid var(--border); }
@@ -568,11 +606,16 @@ textarea { display: block; width: 100%; }
 #ruleSummary { margin-left: auto; font-variant-numeric: tabular-nums; text-align: right; }
 @media (max-width: 500px) {
   .tabs { gap: 0; }
-  .tab { flex: 1 0 auto; font-size: 12px; padding: 0 5px; }
+  .tab { flex: 1 0 auto; font-size: 12px; padding: 0 4px; }
   .tab[data-attention]::after { top: 5px; }
   .preferences .toggle-setting, .advanced-rules > summary { padding: 14px; gap: 10px; }
   .preferences .toggle-setting:has(select) { flex-direction: column; align-items: stretch; }
   .preferences select { width: 100%; }
+}
+@media (max-width: 420px) {
+  :root { --header-height: 132px; }
+  .tabs { flex-wrap: wrap; }
+  .tab { min-height: 40px; flex-basis: 30%; }
 }
 
 .rules-toolbar {

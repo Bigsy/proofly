@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { selectSyncDestination } from "../lib/notes-sync-state.js";
+import { syncDestination } from "../lib/sync-settings.js";
 import { deleteNote, saveNote } from "../lib/notes-store.js";
 import {
   inspectSyncRecovery,
@@ -14,6 +16,11 @@ import {
   TOMBSTONE_TTL_MS,
 } from "../lib/notes-sync.js";
 import { installChromeStorageStub } from "./helpers/chrome-storage.js";
+
+async function seedSyncState(state, repo = "proofly-notes") {
+  await selectSyncDestination(syncDestination({ owner: "me", repo, branch: "main" }));
+  await saveSyncState(state);
+}
 
 const privateRepo = async () => ({ repo: { private: true } });
 const now = 1_000_000;
@@ -171,7 +178,7 @@ describe("runSync", () => {
 
   it("keeps a local edit made while a remote body is in flight", async () => {
     installChromeStorageStub();
-    await saveSyncState({ synced: { n1: { updatedAt: 10, sha: "base" } }, tombstones: {} });
+    await seedSyncState({ synced: { n1: { updatedAt: 10, sha: "base" } }, tombstones: {} });
     await saveNote({ id: "n1", body: "Local base", createdAt: 1 }, 10);
     let edited = false;
     const client = {
@@ -227,7 +234,7 @@ describe("runSync", () => {
 
   it("deletes remote note bodies using the retained synced sha", async () => {
     installChromeStorageStub();
-    await saveSyncState({
+    await seedSyncState({
       synced: { n1: { updatedAt: 40, sha: "note-sha" } },
       tombstones: { n1: 50 },
       indexSha: "index-sha",
@@ -268,7 +275,7 @@ describe("runSync", () => {
     // persisted, the retry (and every future sync) re-pushes with the OLD
     // sha and 409s forever.
     installChromeStorageStub();
-    await saveSyncState({ synced: { n1: { updatedAt: 40, sha: "old-sha" } }, tombstones: {} });
+    await seedSyncState({ synced: { n1: { updatedAt: 40, sha: "old-sha" } }, tombstones: {} });
     await saveNote({ id: "n1", body: "Local edit", createdAt: 1 }, 88);
 
     let remoteNoteSha = "old-sha"; // GitHub's sha check on notes/n1.json
@@ -321,7 +328,7 @@ describe("runSync", () => {
 
   it("a second mid-stream conflict surfaces, and the NEXT sync finishes the owed index write", async () => {
     installChromeStorageStub();
-    await saveSyncState({ synced: { n1: { updatedAt: 40, sha: "old-sha" } }, tombstones: {} });
+    await seedSyncState({ synced: { n1: { updatedAt: 40, sha: "old-sha" } }, tombstones: {} });
     await saveNote({ id: "n1", body: "Local edit", createdAt: 1 }, 88);
 
     let remoteNoteSha = "old-sha";
@@ -440,7 +447,7 @@ describe("runSync", () => {
 
   it("preserves the local loser of a both-moved conflict as a '(conflict)' copy before pulling", async () => {
     installChromeStorageStub();
-    await saveSyncState({ synced: { n1: { updatedAt: 10, sha: "base-sha" } }, tombstones: {} });
+    await seedSyncState({ synced: { n1: { updatedAt: 10, sha: "base-sha" } }, tombstones: {} });
     await saveNote({ id: "n1", body: "Local edit", createdAt: 1 }, 20); // local moved…
     const client = {
       validate: privateRepo,
@@ -471,7 +478,7 @@ describe("runSync", () => {
 
   it("preserves the remote loser of a both-moved conflict before pushing over it", async () => {
     installChromeStorageStub();
-    await saveSyncState({ synced: { n1: { updatedAt: 10, sha: "note-sha" } }, tombstones: {} });
+    await seedSyncState({ synced: { n1: { updatedAt: 10, sha: "note-sha" } }, tombstones: {} });
     await saveNote({ id: "n1", body: "Local edit", createdAt: 1 }, 30); // local is newer
     const client = {
       validate: privateRepo,
@@ -507,7 +514,7 @@ describe("runSync", () => {
 
   it("skips the conflict copy when both sides converged on identical bodies", async () => {
     installChromeStorageStub();
-    await saveSyncState({ synced: { n1: { updatedAt: 10, sha: "base-sha" } }, tombstones: {} });
+    await seedSyncState({ synced: { n1: { updatedAt: 10, sha: "base-sha" } }, tombstones: {} });
     await saveNote({ id: "n1", body: "Same text", createdAt: 1 }, 20);
     const client = {
       validate: privateRepo,
@@ -561,7 +568,7 @@ describe("runSync", () => {
 
   it("does not duplicate a conflict copy when a note PUT retries", async () => {
     installChromeStorageStub();
-    await saveSyncState({ synced: { n1: { updatedAt: 10, sha: "old" } }, tombstones: {} });
+    await seedSyncState({ synced: { n1: { updatedAt: 10, sha: "old" } }, tombstones: {} });
     await saveNote({ id: "n1", body: "Local edit", createdAt: 1 }, 30);
     let first = true;
     const client = {
@@ -597,7 +604,7 @@ describe("runSync", () => {
 
   it("retains a tombstone when the remote index write fails", async () => {
     installChromeStorageStub();
-    await saveSyncState({
+    await seedSyncState({
       synced: { n1: { updatedAt: 40, sha: "note-sha" } },
       tombstones: { n1: 50 },
     });
@@ -649,7 +656,7 @@ describe("sync recovery", () => {
   it("uses GitHub as authoritative only after backing up both libraries", async () => {
     installChromeStorageStub();
     await saveNote({ id: "local", body: "Local only", createdAt: 1 }, 20);
-    await saveSyncState({ synced: { local: { updatedAt: 10, sha: "old" } }, tombstones: { gone: 15 } });
+    await seedSyncState({ synced: { local: { updatedAt: 10, sha: "old" } }, tombstones: { gone: 15 } });
     const githubNote = remoteBody("remote", "GitHub note", 50);
     const client = {
       validate: privateRepo,
@@ -805,7 +812,7 @@ describe("sync recovery", () => {
   it("keeps the old baseline when replacement fails, while retaining the recovery backup", async () => {
     installChromeStorageStub();
     await saveNote({ id: "local", body: "Local", createdAt: 1 }, 60);
-    await saveSyncState({ synced: { base: { updatedAt: 10, sha: "base-sha" } }, tombstones: {} });
+    await seedSyncState({ synced: { base: { updatedAt: 10, sha: "base-sha" } }, tombstones: {} });
     let indexReads = 0;
     const client = {
       validate: privateRepo,
@@ -855,7 +862,7 @@ describe("concurrent changes and recovery safeguards", () => {
   it.each(["edit", "delete", "dirty"])("protects a local %s during the remote request", async (change) => {
     const { storage } = installChromeStorageStub();
     await saveNote({ id: "a", body: "original" }, 10);
-    await saveSyncState({ synced: { a: { updatedAt: 10, sha: "base" } } });
+    await seedSyncState({ synced: { a: { updatedAt: 10, sha: "base" } } }, "notes");
     let dirty = false;
     const client = {
       validate: privateRepo,
@@ -905,7 +912,7 @@ describe("concurrent changes and recovery safeguards", () => {
 
   it("publishes the tombstone first and retries interrupted body cleanup", async () => {
     installChromeStorageStub();
-    await saveSyncState({ synced: { a: { updatedAt: 10, sha: "old" } }, tombstones: { a: 20 } });
+    await seedSyncState({ synced: { a: { updatedAt: 10, sha: "old" } }, tombstones: { a: 20 } }, "notes");
     let content = serializeRemoteIndex([entry("a", 10)]);
     const client = {
       validate: privateRepo,
@@ -921,5 +928,101 @@ describe("concurrent changes and recovery safeguards", () => {
     await expect(runSync(deps)).resolves.toMatchObject({ deletedRemote: 1 });
     expect(client.putFile).toHaveBeenCalledOnce();
     expect((await loadSyncState()).tombstones).toEqual({});
+  });
+});
+
+describe("destination isolation", () => {
+  const settings = { owner: "me", repo: "notes", branch: "main", token: "token-a" };
+  const api = (id) => ({
+    validate: vi.fn(async () => ({ repo: { private: true, id } })),
+    getFile: vi.fn(async () => null),
+    putFile: vi.fn(async (path) => ({ sha: `${id}:${path}` })),
+    deleteFile: vi.fn(),
+  });
+
+  it.each([
+    ["owner", { owner: "someone" }, 2],
+    ["repository", { repo: "second" }, 2],
+    ["branch", { branch: "Main" }, 1],
+    ["recreated repository", {}, 2],
+  ])("does not reuse hashes or deletions for a different %s", async (_, change, otherId) => {
+    const { storage } = installChromeStorageStub();
+    await saveNote({ id: "draft", body: "Draft" }, 1);
+    await saveNote({ id: "gone", body: "Gone" }, 2);
+    const first = api(1);
+    await runSync({ settings, client: first });
+    await deleteNote("gone", { deletedAt: Date.now() });
+
+    const second = api(otherId);
+    await runSync({ settings: { ...settings, ...change }, client: second });
+    expect(second.putFile.mock.calls[0][2].sha).toBeUndefined();
+    expect(second.deleteFile).not.toHaveBeenCalled();
+    expect(JSON.parse(second.putFile.mock.calls[1][1]).notes.map((note) => note.id)).toEqual(["draft"]);
+
+    first.putFile.mockClear();
+    await saveNote({ id: "draft", body: "Changed" }, 3);
+    await runSync({ settings: { ...settings, owner: "ME", token: "token-b" }, client: first });
+    expect(first.putFile.mock.calls[0][2].sha).toBe("1:notes/draft.json");
+    expect(first.deleteFile).toHaveBeenCalledWith("notes/gone.json", expect.objectContaining({ sha: "1:notes/gone.json" }));
+    expect(JSON.stringify(await storage.local.get(null))).not.toContain("token-");
+  });
+
+  it("does not trust unrelated unscoped legacy state in an empty repo", async () => {
+    installChromeStorageStub();
+    await saveSyncState({ synced: { n: { updatedAt: 1, sha: "old" } }, indexSha: "old-index", tombstones: { x: Date.now() } });
+    await saveNote({ id: "n", body: "Keep" }, 1);
+    const client = api(3);
+    await runSync({ settings, client });
+    expect(client.putFile.mock.calls[0][2].sha).toBeUndefined();
+    expect(client.deleteFile).not.toHaveBeenCalled();
+  });
+
+  it("migrates the legacy baseline when the remote index matches", async () => {
+    installChromeStorageStub();
+    await saveSyncState({ synced: { n: { updatedAt: 1, sha: "old" } }, indexSha: "same" });
+    await saveNote({ id: "n", body: "Updated" }, 2);
+    const client = api(1);
+    client.getFile.mockResolvedValueOnce({ sha: "same", content: serializeRemoteIndex([entry("n", 1)]) });
+    await runSync({ settings, client });
+    expect(client.putFile.mock.calls[0][2].sha).toBe("old");
+  });
+
+  it("learns the destination's hash without rewriting an identical note", async () => {
+    installChromeStorageStub();
+    const note = await saveNote({ id: "n", body: "Keep", createdAt: 1 }, 2);
+    const client = api(1);
+    client.getFile.mockResolvedValueOnce({ sha: "index", content: serializeRemoteIndex([entry("n", 2)]) })
+      .mockResolvedValueOnce({ sha: "existing", content: JSON.stringify(note) });
+    await expect(runSync({ settings, client })).resolves.toMatchObject({ pushed: 0 });
+    expect(client.putFile.mock.calls.some(([path]) => path === "notes/n.json")).toBe(false);
+    expect((await loadSyncState()).synced.n.sha).toBe("existing");
+  });
+
+  it("serializes requests for different destinations without dropping either", async () => {
+    installChromeStorageStub();
+    await saveNote({ id: "draft", body: "Draft" }, 1);
+    const a = api(1);
+    const b = api(2);
+    await Promise.all([
+      runSync({ settings, client: a }),
+      runSync({ settings: { ...settings, repo: "second" }, client: b }),
+    ]);
+    for (const client of [a, b]) {
+      expect(client.putFile.mock.calls[0][0]).toBe("notes/draft.json");
+      expect(client.putFile.mock.calls[0][2].sha).toBeUndefined();
+    }
+  });
+
+  it("keeps a recovery baseline with the recovered destination", async () => {
+    installChromeStorageStub();
+    await saveNote({ id: "draft", body: "Draft" }, 1);
+    const a = api(1);
+    await runSync({ settings, client: a });
+    await recoverNotesSync("local", { settings: { ...settings, repo: "other" }, client: api(2) });
+    expect((await loadSyncState()).synced.draft.sha).toBe("2:notes/draft.json");
+    await saveNote({ id: "draft", body: "Updated" }, 2);
+    a.putFile.mockClear();
+    await runSync({ settings, client: a });
+    expect(a.putFile.mock.calls[0][2].sha).toBe("1:notes/draft.json");
   });
 });

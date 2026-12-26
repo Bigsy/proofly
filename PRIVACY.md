@@ -32,7 +32,10 @@ Proofly stores the following data in Chrome extension storage:
   and Developer mode in notes.
 - Proofreading dialect and per-rule preferences (synced through Chrome).
 - Enabled sites and the proofreading level you choose for each site. These
-  preferences can sync through Chrome.
+  preferences can sync through Chrome. Settings → Sites shows local Chrome
+  permissions alongside your synced sites so you can review or revoke them.
+- Local sync history for each GitHub repository and branch you use, including
+  file revisions and deletion timestamps.
 - Optional GitHub sync settings, if you enable notes sync.
 
 ## Optional GitHub Notes Sync

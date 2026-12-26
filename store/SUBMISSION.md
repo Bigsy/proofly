@@ -109,7 +109,9 @@ Data use certifications:
    then apply it.
 5. To test site opt-in, open a normal website with a text field, click the
    toolbar popup, choose "Enable Proofly on this site", approve Chrome's host
-   permission prompt, then type into the field.
+   permission prompt, then type into the field. In Settings → Sites, change
+   the proofreading level or remove the site. Removing it stops proofreading
+   in open tabs and removes the site from the synced list.
 6. To test optional sync, open Settings, create or select a private GitHub
    repository, paste a fine-grained token with Contents read/write access for
    that repository only, and click Sync now.

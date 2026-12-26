@@ -282,3 +282,19 @@ Completed on Chrome Beta 151.0.7922.19 using the dedicated profile:
   extracted extension in an isolated Chrome Beta profile, checked both themes
   and a narrow viewport, and verified preference persistence, keyboard access
   to Advanced rules, search, reset and live Harper suggestions.
+
+## Proofly 0.1.22 — 2026-12-26
+
+- All 930 unit tests and 32 browser tests passed, including Developer mode,
+  Sites settings, live permission removal, switching GitHub destinations,
+  legacy sync history and invalid Weirpack indexes.
+- Chrome Beta reported a port-specific grant for the local fixture. Sites
+  now checks and removes the grant as reported by Chrome while looking up
+  proofreading levels by the same portless origin as the service worker.
+- Lint and pinned vendor checks passed. Harper measured 19.90 MiB installed,
+  8.13 MiB compressed, 533 ms cold and 35 ms for a warm 4,000-character lint.
+- Verified 107 files in the upload ZIP. Tested the extracted extension in a
+  disposable Chrome Beta profile with actual Chrome storage, the packaged
+  Harper worker and simulated GitHub responses. Checked light and dark
+  layouts, search, level persistence, removal, switching repositories and
+  refusal to overwrite an unreadable Weirpack index.

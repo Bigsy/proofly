@@ -9,6 +9,7 @@ import {
 } from "../lib/weirpack-sync.js";
 import { WEIRPACK_SYNC_SETTINGS_KEY } from "../lib/weirpack-sync-settings.js";
 import { installChromeStorageStub } from "./helpers/chrome-storage.js";
+import { syncDestination } from "../lib/sync-settings.js";
 
 const settings = { owner: "me", repo: "proofly", branch: "main", token: "secret" };
 
@@ -82,7 +83,7 @@ describe("GitHub Weirpack sync", () => {
   it("publishes a tombstone before deleting its remote archive", async () => {
     installChromeStorageStub({}, {});
     const remote = await pack([1, 2, 3], { updatedAt: 100 });
-    await saveWeirpackTombstones({ [remote.id]: 500 });
+    await saveWeirpackTombstones({ [remote.id]: 500 }, syncDestination(settings));
     const client = emptyClient();
     client.getFile.mockResolvedValue({
       sha: "index-old", content: serializeRemoteWeirpackIndex([remote]),
@@ -103,7 +104,7 @@ describe("GitHub Weirpack sync", () => {
   it("re-reads the index and retries a removal after a stale-sha conflict", async () => {
     installChromeStorageStub({}, {});
     const remote = await pack([1, 2, 3], { updatedAt: 100 });
-    await saveWeirpackTombstones({ [remote.id]: 500 });
+    await saveWeirpackTombstones({ [remote.id]: 500 }, syncDestination(settings));
     const client = emptyClient();
     client.getFile
       .mockResolvedValueOnce({
@@ -154,5 +155,52 @@ describe("GitHub Weirpack sync", () => {
       .rejects.toThrow(/too large for Chrome sync/i);
     expect((await chrome.storage.sync.get(WEIRPACK_SYNC_SETTINGS_KEY))[WEIRPACK_SYNC_SETTINGS_KEY])
       .toEqual({ githubEnabled: true, hasUsedGitHub: true });
+  });
+});
+
+describe("remote Weirpack validation", () => {
+  const valid = { id: "a".repeat(32), name: "test", updatedAt: 100, size: 42 };
+  it.each([
+    "", "{", "null", "{}", '{"packs":false}', '{"schemaVersion":2,"packs":[]}',
+    '{"packs":[null]}', JSON.stringify([valid, valid]), JSON.stringify([valid, {}]),
+    JSON.stringify([{ ...valid, deleted: "false" }]), JSON.stringify([{ ...valid, size: "1" }]),
+    JSON.stringify([{ ...valid, updatedAt: -1 }]), JSON.stringify([{ ...valid, id: "bad" }]),
+  ])("stops before changing either copy for an invalid index (%s)", async (content) => {
+    const { storage } = installChromeStorageStub();
+    const client = emptyClient();
+    client.getFile.mockResolvedValue({ sha: "invalid", content });
+    const deps = { settings, client, forceEnabled: true };
+    await expect(runWeirpackSync(deps)).rejects.toMatchObject({
+      syncScope: "weirpacks", message: expect.stringContaining("weirpacks/index.json"),
+    });
+    await expect(enableGitHubWeirpackSync(deps)).rejects.toThrow(/weirpacks\/index.json/);
+    expect(storage.local.set).not.toHaveBeenCalled();
+    expect(storage.sync.set).not.toHaveBeenCalled();
+    expect(client.getFileBytes).not.toHaveBeenCalled();
+    expect(client.putFile).not.toHaveBeenCalled();
+    expect(client.putFileBytes).not.toHaveBeenCalled();
+    expect(client.deleteFile).not.toHaveBeenCalled();
+  });
+
+  it("accepts legacy arrays without treating them as empty", async () => {
+    installChromeStorageStub();
+    const remote = await pack([1, 2, 3]);
+    const client = emptyClient();
+    client.getFile.mockResolvedValue({ sha: "legacy", content: JSON.stringify([remote]) });
+    client.getFileBytes.mockResolvedValue({ bytes: remote.bytes });
+    await runWeirpackSync({ settings, client, forceEnabled: true });
+    expect(await loadWeirpacksFrom("local")).toEqual([remote]);
+  });
+
+  it("keeps a pending deletion out of another repository", async () => {
+    installChromeStorageStub();
+    const client = emptyClient();
+    const remote = await pack([7, 8]);
+    await saveWeirpackTombstones({ [remote.id]: 500 }, syncDestination(settings));
+    client.getFile.mockResolvedValue({ sha: "new", content: serializeRemoteWeirpackIndex([remote]) });
+    client.getFileBytes.mockResolvedValue({ bytes: remote.bytes });
+    await runWeirpackSync({ settings: { ...settings, repo: "other" }, client, forceEnabled: true, now: () => 600 });
+    expect(client.deleteFile).not.toHaveBeenCalled();
+    expect(await loadWeirpacksFrom("local")).toEqual([remote]);
   });
 });
