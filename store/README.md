@@ -19,11 +19,10 @@ source.
 
 Proofly should be described as offline and on-device: packaged Harper
 WebAssembly performs proofreading, while Chrome AI is used only for an explicit
-optional rewrite. The data-handling copy must include this carve-out: notes are stored locally unless the user
-explicitly enables optional GitHub sync, in which case note JSON is sent only
-to the private GitHub repository and account they configure with their own
-fine-grained token. Proofly has no sync server, and proofreading/rewriting text
-is not sent to Proofly servers.
+optional rewrite. Explain that notes stay local unless the user enables GitHub
+sync with a fine-grained token. Notes and any separately enabled Weirpacks
+sync to the selected repository. A public repository requires explicit approval
+in each Chrome profile. Proofly has no sync server.
 
 Use `PRIVACY.md` as the public privacy policy, and `store/SUBMISSION.md` for
 the Chrome Web Store privacy-field and reviewer-copy prompts.

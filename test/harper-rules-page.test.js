@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { initHarperRulesPage } from "../ui/harper-rules-page.js";
+import optionsHtml from "../options/options.html?raw";
 
 const rules = [
   { name: "AvoidCurses", label: "Avoid Curses", group: "Style", description: "Censor `offensive` language", defaultEnabled: false },
@@ -21,14 +22,16 @@ const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(
 afterEach(() => { document.body.replaceChildren(); });
 
 async function setup({ failSave = false, failLoad = false, overrides = { FutureRule: false } } = {}) {
-  const els = {};
-  for (const [name, tag] of Object.entries({
-    search: "input", nav: "nav", head: "div", title: "h2", description: "p", count: "p",
-    list: "div", reset: "button", status: "p", retry: "button",
-  })) {
-    els[name] = document.createElement(tag);
-    document.body.append(els[name]);
-  }
+  document.body.innerHTML = optionsHtml.match(/<body>([\s\S]*)<\/body>/)[1];
+  const $ = (id) => document.getElementById(id);
+  const els = {
+    preferences: $("writingPreferences"), dialect: $("ruleDialect"),
+    oxford: $("ruleOxford"), example: $("oxfordExample"),
+    advanced: $("advancedRules"), summary: $("ruleSummary"),
+    search: $("ruleSearch"), nav: $("ruleNav"), list: $("ruleList"),
+    head: $("ruleHead"), title: $("ruleTitle"), description: $("ruleDescription"),
+    count: $("ruleCount"), reset: $("ruleReset"), status: $("ruleStatus"), retry: $("ruleRetry"),
+  };
   let settings = { dialect: "british", ruleOverrides: overrides };
   const store = {
     loadProofingSettings: async () => settings,
@@ -62,7 +65,74 @@ const search = (els, value) => {
   els.search.dispatchEvent(new Event("input"));
 };
 
-it("opens on the opt-in checks and lists categories alphabetically with Other last", async () => {
+const select = (field, value) => {
+  field.value = value;
+  field.dispatchEvent(new Event("change", { bubbles: true }));
+};
+
+it("opens with supported preferences and a collapsed, unfiltered rule summary", async () => {
+  const { els, store } = await setup({ overrides: { SpellCheck: false, FutureRule: true } });
+  expect(els.preferences.hidden).toBe(false);
+  expect(els.advanced.open).toBe(false);
+  expect(els.dialect.value).toBe("british");
+  expect(els.preferences.querySelector('[data-check="SpellCheck"]').checked).toBe(false);
+  expect(els.preferences.querySelector('[data-check="RepeatedWords"]').closest("label").hidden).toBe(true);
+  expect(els.summary.textContent).toBe("6 rules · 1 customised");
+  els.advanced.open = true;
+  navItem(els, "all").click();
+  expect(els.description.textContent).toContain("6 rules share 5 settings");
+  search(els, "curses");
+  expect(els.summary.textContent).toBe("6 rules · 1 customised");
+  expect(store.saveProofingSettings).not.toHaveBeenCalled();
+});
+
+it("keeps shortcuts, advanced switches and synced settings aligned across queued saves", async () => {
+  const { els, store } = await setup();
+  const profanity = els.preferences.querySelector('[data-check="AvoidCurses"]');
+  profanity.click();
+  select(els.dialect, "canadian");
+  select(els.oxford, "NoOxfordComma");
+  await settle();
+  expect(await store.loadProofingSettings()).toEqual({
+    dialect: "canadian",
+    ruleOverrides: { FutureRule: false, AvoidCurses: true, OxfordComma: false, NoOxfordComma: true },
+  });
+  expect(els.summary.textContent).toBe("6 rules · 2 customised");
+  expect(toggle(els, "AvoidCurses").checked).toBe(true);
+  toggle(els, "AvoidCurses").click();
+  await settle();
+  expect(profanity.checked).toBe(false);
+  navItem(els, "changed").click();
+  expect(checkedRadio(els)).toBe("NoOxfordComma");
+  pick(els, "");
+  await settle();
+  expect(els.oxford.value).toBe("");
+  store.onProofingSettingsChanged.mock.calls[0][0]({ dialect: "auto" });
+  expect(els.dialect.value).toBe("auto");
+  expect(els.oxford.value).toBe("OxfordComma");
+  expect(els.summary.textContent).toBe("6 rules · 0 customised");
+});
+
+it("keeps conflicting Oxford settings visible until the user chooses a style", async () => {
+  const { els, store } = await setup({ overrides: { NoOxfordComma: true } });
+  expect(els.oxford.value).toBe("conflict");
+  expect(store.saveProofingSettings).not.toHaveBeenCalled();
+  select(els.oxford, "");
+  await settle();
+  expect((await store.loadProofingSettings()).ruleOverrides).toEqual({ OxfordComma: false });
+});
+
+it("restores the saved preferences when a quick change fails", async () => {
+  const { els } = await setup({ failSave: true });
+  select(els.dialect, "indian");
+  select(els.oxford, "");
+  await settle();
+  expect(els.dialect.value).toBe("british");
+  expect(els.oxford.value).toBe("OxfordComma");
+  expect(els.status.textContent).toContain("Could not save");
+});
+
+it("starts advanced rules on opt-in checks and lists categories alphabetically with Other last", async () => {
   const { els } = await setup();
   expect(els.title.textContent).toBe("Opt-in checks");
   // NoOxfordComma is off by default but belongs to a choice, not the opt-ins.
@@ -138,7 +208,7 @@ it("searches every category and returns to the previous view when cleared", asyn
 it("shows a Harper pick-one set as a single choice in its own category", async () => {
   const { els, store } = await setup();
   navItem(els, "Punctuation").click();
-  expect(els.count.textContent).toBe("1 rule · 1 on");
+  expect(els.count.textContent).toBe("1 setting · 1 on");
   expect(shownSwitches(els)).toEqual([]);
   expect(els.list.querySelector('[role="radiogroup"]').textContent).toContain("Oxford Comma / No Oxford Comma");
   expect(radios(els).map((el) => el.value)).toEqual(["OxfordComma", "NoOxfordComma", ""]);

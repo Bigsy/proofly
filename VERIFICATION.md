@@ -263,3 +263,18 @@ Completed on Chrome Beta 151.0.7922.19 using the dedicated profile:
 - Proofly 0.1.20 also includes the upstream Settings redesign. All 770 unit
   tests and 25 browser tests passed. The Chrome DevTools CLI confirmed
   that the Word Confusions category still shows 38 rules.
+
+## Proofly 0.1.21 — 2026-12-14
+
+- All 796 unit tests passed, including settings synchronisation, rollback
+  and public GitHub sync approval tests. GitHub responses were simulated.
+- The first browser run reproduced the DraftJS cursor timing issue. The
+  assertion now waits for the adapter’s next-frame caret restoration at
+  offset 5. All 25 browser tests passed on rerun, along with three isolated
+  DraftJS runs.
+- Lint, vendor hashes and Harper budgets passed. The runtime measured
+  19.90 MiB installed, 8.13 MiB compressed, 603 ms cold and 36 ms warm.
+- Checked all 97 files in the upload ZIP against the source. Loaded the
+  extracted extension in an isolated Chrome Beta profile, checked both themes
+  and a narrow viewport, and verified preference persistence, keyboard access
+  to Advanced rules, search, reset and live Harper suggestions.

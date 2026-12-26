@@ -171,6 +171,9 @@ initSyncPage({
 
 initHarperRulesPage({
   els: {
+    preferences: $("writingPreferences"), dialect: $("ruleDialect"),
+    oxford: $("ruleOxford"), example: $("oxfordExample"),
+    advanced: $("advancedRules"), summary: $("ruleSummary"),
     search: $("ruleSearch"), nav: $("ruleNav"), list: $("ruleList"),
     head: $("ruleHead"), title: $("ruleTitle"), description: $("ruleDescription"),
     count: $("ruleCount"), reset: $("ruleReset"), status: $("ruleStatus"), retry: $("ruleRetry"),

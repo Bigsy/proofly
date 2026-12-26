@@ -838,7 +838,10 @@ test("pinned DraftJS fixture keeps editor state aligned after apply", async () =
   await expect(field).toContainText("I saw it.");
   await expect.poll(async () => page.evaluate(() => window.__fixture.stateText), { timeout: 5000 }).toBe("I saw it.");
   await expect(page.evaluate(() => window.__fixture.inputEvents)).resolves.toBe(1);
-  await expect(page.evaluate(() => window.__fixture.selection)).resolves.toEqual({ offset: 5, collapsed: true });
+  // DraftJS updates text first. The adapter restores the caret on the next
+  // animation frame, after Draft has re-rendered the editable nodes.
+  await expect.poll(() => page.evaluate(() => window.__fixture.selection), { timeout: 1000 })
+    .toEqual({ offset: 5, collapsed: true });
 
   await page.evaluate(() => window.__fixture.undo());
   await expect.poll(async () => page.evaluate(() => window.__fixture.stateText), { timeout: 5000 }).toBe("I seen it.");

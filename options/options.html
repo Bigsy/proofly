@@ -29,25 +29,93 @@
     <main>
       <!-- ================= Proofreading rules ================= -->
       <section id="panel-rules" class="panel" role="tabpanel" aria-labelledby="tab-rules">
-        <div class="rules-toolbar">
-          <input id="ruleSearch" type="search" placeholder="Search rules…" aria-label="Search rules" />
-          <p id="ruleStatus" class="muted rules-toolbar__status" role="status"></p>
-          <button id="ruleRetry" class="btn" type="button" hidden>Retry</button>
-          <button id="ruleReset" class="btn" type="button" disabled>Reset all rules</button>
-        </div>
-        <div class="rules">
-          <nav id="ruleNav" class="rule-nav" aria-label="Rule categories"></nav>
-          <div class="rules__main">
-            <div id="ruleHead" class="rule-head">
-              <div>
-                <h2 id="ruleTitle"></h2>
-                <p id="ruleDescription" class="muted"></p>
-              </div>
-              <p id="ruleCount" class="rule-head__count muted" aria-live="polite"></p>
-            </div>
-            <div id="ruleList" class="rule-list"></div>
+        <div class="setting">
+          <div class="setting__intro">
+            <h2>Writing preferences</h2>
+            <p class="muted">These settings apply to your notes and every website where you enable Proofly.</p>
+            <p id="ruleStatus" class="muted" role="status"></p>
+            <button id="ruleRetry" class="btn" type="button" hidden>Retry</button>
+          </div>
+          <div id="writingPreferences" class="rules__main preferences" hidden>
+            <label class="toggle-setting">
+              <span class="toggle-setting__copy">
+                <strong>English dialect</strong>
+                <span class="muted">Choose Automatic to follow Chrome’s language setting.</span>
+              </span>
+              <select id="ruleDialect" aria-label="English dialect">
+                <option value="auto">Automatic</option>
+                <option value="american">American</option>
+                <option value="british">British</option>
+                <option value="australian">Australian</option>
+                <option value="canadian">Canadian</option>
+                <option value="indian">Indian</option>
+              </select>
+            </label>
+            <label class="toggle-setting">
+              <span class="toggle-setting__copy">
+                <strong>Oxford comma</strong>
+                <span class="muted" id="oxfordExample"></span>
+              </span>
+              <select id="ruleOxford" aria-label="Oxford comma" aria-describedby="oxfordExample">
+                <option value="OxfordComma">Use comma</option>
+                <option value="NoOxfordComma">Omit comma</option>
+                <option value="">Don’t check</option>
+                <option value="conflict" disabled hidden>Choose one</option>
+              </select>
+            </label>
+            <label class="toggle-setting">
+              <span class="toggle-setting__copy">
+                <strong>Spelling</strong>
+                <span class="muted">Suggest corrections for misspelled words.</span>
+              </span>
+              <input type="checkbox" role="switch" data-check="SpellCheck" />
+            </label>
+            <label class="toggle-setting">
+              <span class="toggle-setting__copy">
+                <strong>Repeated words</strong>
+                <span class="muted">Catch accidental repetitions like “the the”.</span>
+              </span>
+              <input type="checkbox" role="switch" data-check="RepeatedWords" />
+            </label>
+            <label class="toggle-setting">
+              <span class="toggle-setting__copy">
+                <strong>Expand contractions</strong>
+                <span class="muted">Suggest formal alternatives like “do not” for “don’t”.</span>
+              </span>
+              <input type="checkbox" role="switch" data-check="AvoidContractions" />
+            </label>
+            <label class="toggle-setting">
+              <span class="toggle-setting__copy">
+                <strong>Flag profanity</strong>
+                <span class="muted">Suggest alternatives to offensive language.</span>
+              </span>
+              <input type="checkbox" role="switch" data-check="AvoidCurses" />
+            </label>
           </div>
         </div>
+        <details id="advancedRules" class="advanced-rules" hidden>
+          <summary>
+            <strong>Advanced rules</strong>
+            <span id="ruleSummary" class="muted"></span>
+          </summary>
+          <div class="rules-toolbar">
+            <input id="ruleSearch" type="search" placeholder="Search rules…" aria-label="Search rules" />
+            <button id="ruleReset" class="btn" type="button" disabled>Reset all rules</button>
+          </div>
+          <div class="rules">
+            <nav id="ruleNav" class="rule-nav" aria-label="Rule categories"></nav>
+            <div class="rules__main">
+              <div id="ruleHead" class="rule-head">
+                <div>
+                  <h2 id="ruleTitle"></h2>
+                  <p id="ruleDescription" class="muted"></p>
+                </div>
+                <p id="ruleCount" class="rule-head__count muted" aria-live="polite"></p>
+              </div>
+              <div id="ruleList" class="rule-list"></div>
+            </div>
+          </div>
+        </details>
       </section>
 
       <!-- ================= Dictionary ================= -->

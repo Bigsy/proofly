@@ -533,15 +533,55 @@ textarea { display: block; width: 100%; }
 .weirpack .btn { flex: none; padding: 6px 10px; }
 
 /* ---------- Proofreading rules ---------- */
+.preferences .toggle-setting { padding: 16px 20px; }
+.preferences .toggle-setting + .toggle-setting { border-top: 1px solid var(--border); }
+.preferences select { flex: none; width: 148px; cursor: pointer; }
+.preferences .muted { font-size: 13px; }
+#ruleStatus { margin: 16px 0 0; }
+#ruleRetry { margin-top: 10px; }
+
+.advanced-rules > summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+  list-style: none;
+}
+.advanced-rules > summary::-webkit-details-marker { display: none; }
+.advanced-rules > summary:hover { background: var(--panel-2); }
+.advanced-rules > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.advanced-rules > summary::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.advanced-rules[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+#ruleSummary { margin-left: auto; font-variant-numeric: tabular-nums; text-align: right; }
+@media (max-width: 500px) {
+  .tabs { gap: 0; }
+  .tab { flex: 1 0 auto; font-size: 12px; padding: 0 5px; }
+  .tab[data-attention]::after { top: 5px; }
+  .preferences .toggle-setting, .advanced-rules > summary { padding: 14px; gap: 10px; }
+  .preferences .toggle-setting:has(select) { flex-direction: column; align-items: stretch; }
+  .preferences select { width: 100%; }
+}
+
 .rules-toolbar {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
   padding: 24px 0 16px;
 }
 .rules-toolbar input[type="search"] { flex: 0 1 340px; min-width: 0; }
-.rules-toolbar__status { flex: 1; margin: 0; min-width: 0; }
-.rules-toolbar__status.error { color: var(--error); }
 
 .rules {
   display: grid;

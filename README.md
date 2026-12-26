@@ -70,8 +70,10 @@ is enabled.
   friendly category badges, explanations, and per-item **Apply**; advice cards
   contain context and an explanation but no fake replacement or Apply action.
   **Apply all corrections** is disabled when the result contains advice only.
-- **Proofreading rules** — Settings has a searchable list of Harper checks,
-  browsed by category, with a switch for each rule. **Opt-in checks** collects
+- **Writing preferences** — open Settings → Proofreading to choose your
+  English dialect and Oxford comma style, check spelling and repeated words,
+  expand contractions or flag profanity. Expand **Advanced rules** to search
+  the full Harper catalogue or browse by category. **Opt-in checks** collects
   the rules Harper ships switched off, and **Your changes** lists the rules
   you've moved away from the default; reset one rule or all of them.
   Harper's either/or rules (Oxford comma, pled/pleaded, snuck/sneaked,

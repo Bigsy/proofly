@@ -57,6 +57,8 @@ function buildItems(rules, choices) {
 export async function initHarperRulesPage({ els, store, loadRules }) {
   let rules = [];
   let items = [];
+  let oxfordChoice;
+  const quickChecks = new Map();
   let groupInfo = new Map();
   let groupOrder = [];
   let settings = {};
@@ -183,14 +185,7 @@ export async function initHarperRulesPage({ els, store, loadRules }) {
     toggle.dataset.item = item.key;
     toggle.checked = isOn(rule);
     toggle.disabled = !!rule.locked;
-    toggle.addEventListener("change", () => {
-      const value = toggle.checked;
-      persist((next) => {
-        if (value === rule.defaultEnabled) delete next[rule.name];
-        else next[rule.name] = value;
-        return next;
-      });
-    });
+    toggle.addEventListener("change", () => choose(item, toggle.checked ? rule.name : null));
     row.append(toggle);
     return row;
   }
@@ -207,9 +202,13 @@ export async function initHarperRulesPage({ els, store, loadRules }) {
     });
   }
 
-  function choiceRow(item, index) {
+  function selectedChoice(item) {
     const on = item.members.filter(isOn);
-    const selected = on.length === 1 ? on[0].name : on.length === 0 ? "" : null;
+    return on.length === 1 ? on[0].name : on.length === 0 ? "" : null;
+  }
+
+  function choiceRow(item, index) {
+    const selected = selectedChoice(item);
     const defaults = item.members.filter((rule) => rule.defaultEnabled);
     const defaultName = defaults.length === 1 ? defaults[0].name : defaults.length === 0 ? "" : null;
     const titleId = `choice-${index}-title`;
@@ -265,14 +264,18 @@ export async function initHarperRulesPage({ els, store, loadRules }) {
     const info = isGroup(scope)
       ? { label: scope, description: groupInfo.get(scope) || FALLBACK_DESCRIPTIONS[scope] || "" }
       : SCOPES[scope];
-    const description = query ? `Rules matching “${els.search.value.trim()}”.` : info.description;
+    const description = query ? `Rules matching “${els.search.value.trim()}”.`
+      : scope === "all" && items.length < rules.length
+        ? `${rules.length} rules share ${items.length} settings because some checks offer a choice of styles.`
+        : info.description;
     els.title.textContent = info.label;
     els.description.textContent = description;
     els.description.hidden = !description;
     const on = shown.filter(itemOn).length;
+    const unit = shown.some((item) => item.labels) ? "setting" : "rule";
     els.count.textContent = query
       ? `${shown.length} ${shown.length === 1 ? "match" : "matches"} · ${on} on`
-      : `${shown.length} ${shown.length === 1 ? "rule" : "rules"} · ${on} on`;
+      : `${shown.length} ${unit}${shown.length === 1 ? "" : "s"} · ${on} on`;
   }
 
   function renderList(shown) {
@@ -315,8 +318,28 @@ export async function initHarperRulesPage({ els, store, loadRules }) {
     };
   }
 
+  function renderPreferences() {
+    els.dialect.value = settings.dialect ?? "auto";
+    for (const [input, item] of quickChecks) {
+      input.checked = itemOn(item);
+    }
+    if (oxfordChoice) {
+      const selected = selectedChoice(oxfordChoice);
+      els.oxford.value = selected ?? "conflict";
+      els.example.textContent = {
+        OxfordComma: "I bought apples, pears, and oranges.",
+        NoOxfordComma: "I bought apples, pears and oranges.",
+        "": "Allow either style in lists.",
+        conflict: CONFLICT_NOTE,
+      }[els.oxford.value];
+    }
+    // A paired preference counts once, just as it does in Your changes.
+    els.summary.textContent = `${rules.length} rules · ${items.filter(itemChanged).length} customised`;
+  }
+
   function render() {
     const refocus = focusTarget();
+    renderPreferences();
     const shown = visible(scope);
     renderNav();
     renderHead(shown);
@@ -335,21 +358,35 @@ export async function initHarperRulesPage({ els, store, loadRules }) {
 
   // Saves run one at a time so quick successive toggles each land on the
   // previous result instead of racing on a stale read.
-  function persist(mutate) {
+  function save(patch) {
     queue = queue.then(async () => {
       try {
         const current = await store.loadProofingSettings();
-        settings = await store.saveProofingSettings({
-          ruleOverrides: mutate({ ...current.ruleOverrides }),
-        });
+        settings = await store.saveProofingSettings(patch(current));
         setStatus("Saved. Applies to notes and enabled websites.");
       } catch {
-        setStatus("Could not save rules. Try again.", true);
+        setStatus("Could not save preferences. Try again.", true);
       }
       render();
     });
     return queue;
   }
+
+  function persist(mutate) {
+    return save((current) => ({ ruleOverrides: mutate({ ...current.ruleOverrides }) }));
+  }
+
+  els.dialect.addEventListener("change", () => {
+    const dialect = els.dialect.value;
+    save(() => ({ dialect }));
+  });
+  els.oxford.addEventListener("change", () => {
+    if (oxfordChoice) choose(oxfordChoice, els.oxford.value || null);
+  });
+  els.preferences.addEventListener("change", ({ target }) => {
+    const item = quickChecks.get(target);
+    if (item) choose(item, target.checked ? target.dataset.check : null);
+  });
 
   function disarmReset() {
     resetArmed = false;
@@ -391,6 +428,17 @@ export async function initHarperRulesPage({ els, store, loadRules }) {
   function adopt(response) {
     rules = response.rules;
     items = buildItems(rules, response.choices);
+    // Use only controls supported by this runtime. Never split an either/or
+    // choice or let a shortcut override a locked rule.
+    quickChecks.clear();
+    for (const input of els.preferences.querySelectorAll("[data-check]")) {
+      const item = items.find((entry) => entry.key === input.dataset.check && !entry.members[0].locked);
+      input.closest("label").hidden = !item;
+      if (item) quickChecks.set(input, item);
+    }
+    oxfordChoice = items.find((item) => item.labels && item.members.length === 2
+      && item.members.every(({ name }) => name === "OxfordComma" || name === "NoOxfordComma"));
+    els.oxford.closest("label").hidden = !oxfordChoice;
     groupInfo = new Map((Array.isArray(response.groups) ? response.groups : [])
       .map((group) => [group.label, group.description]));
     const rank = (group) => TRAILING_GROUPS.indexOf(group);
@@ -409,6 +457,8 @@ export async function initHarperRulesPage({ els, store, loadRules }) {
       adopt(response);
       els.search.placeholder = `Search ${rules.length} rules…`;
       render();
+      els.preferences.hidden = false;
+      els.advanced.hidden = false;
       setStatus("Changes save automatically and sync with Chrome.");
     } catch {
       setStatus("Could not load proofreading rules.", true);
