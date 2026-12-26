@@ -1,4 +1,6 @@
-import { MAX_FIND, MAX_SUGGEST, validReplacement } from "../lib/replacements.js";
+import {
+  MAX_FIND, MAX_SUGGEST, parseReplacementFile, replacementCycles, serializeReplacements, validReplacement,
+} from "../lib/replacements.js";
 
 export function initReplacementsPage({ els, store }) {
   els.find.maxLength = MAX_FIND;
@@ -7,10 +9,12 @@ export function initReplacementsPage({ els, store }) {
   let editing = null;
   let loading = 0;
   let busy = false;
+  let loaded = false;
 
   function report(message, error = false) {
     els.status.textContent = message;
     els.status.classList.toggle("error", error);
+    if (error && els.preview.classList.contains("error")) els.preview.hidden = true;
   }
 
   function edit(rule) {
@@ -21,10 +25,37 @@ export function initReplacementsPage({ els, store }) {
     els.save.textContent = rule ? "Save" : "Add rule";
     els.cancel.hidden = !rule;
     report("");
+    preview();
     (rule ? els.suggest : els.find).focus();
   }
 
-  function row(rule) {
+  function preview() {
+    const find = els.find.value.trim();
+    const suggest = els.suggest.value.trim();
+    const panel = els.preview;
+    panel.hidden = !find || !suggest;
+    panel.replaceChildren();
+    panel.classList.remove("error");
+    if (panel.hidden) return;
+    const valid = validReplacement(find, suggest);
+    if (!valid || replacementCycles([...rules, { find, suggest }]).has(find)) {
+      if (els.status.classList.contains("error")) {
+        panel.hidden = true;
+        return;
+      }
+      panel.classList.add("error");
+      panel.textContent = !valid
+        ? "Enter two different words or phrases." : "This would create a replacement loop.";
+      return;
+    }
+    const original = document.createElement("del");
+    original.textContent = find;
+    const replacement = document.createElement("ins");
+    replacement.textContent = suggest;
+    panel.append("Preview   ", original, "  →  ", replacement);
+  }
+
+  function row(rule, paused) {
     const item = document.createElement("li");
     item.className = "replacement-row";
     const find = document.createElement("span");
@@ -59,48 +90,106 @@ export function initReplacementsPage({ els, store }) {
     });
     actions.append(change, remove);
     item.append(find, arrow, suggest, actions);
+    if (paused) {
+      const warning = document.createElement("small");
+      warning.className = "replacement-paused";
+      warning.textContent = "Paused · replacement loop";
+      find.append(document.createElement("br"), warning);
+    }
     return item;
+  }
+
+  function controls() {
+    els.form.inert = busy;
+    els.list.inert = busy || !loaded;
+    for (const control of [els.save, els.importBtn, els.sync]) control.disabled = busy || !loaded;
+    els.exportBtn.disabled = busy || !loaded || !rules.length;
   }
 
   async function refresh() {
     const request = ++loading;
     els.retry.hidden = true;
     try {
-      const next = await store.loadReplacements();
+      const next = await store.loadReplacementState();
       if (request !== loading) return;
-      rules = next;
-      els.list.replaceChildren(...rules.map(row));
-      els.list.inert = busy;
-      els.save.disabled = busy;
+      rules = next.rules;
+      loaded = true;
+      els.sync.checked = next.sync;
+      els.hint.textContent = next.sync
+        ? "Turn off to work on a local copy. Other browsers keep their synced rules."
+        : "Local to this browser. Turning sync on merges new rules with Chrome’s copy.";
+      const paused = replacementCycles(rules);
+      els.list.replaceChildren(...rules.map((rule) => row(rule, paused.has(rule.find))));
+      preview();
     } catch {
       if (request !== loading) return;
-      els.save.disabled = true;
-      els.list.inert = true;
+      loaded = false;
       els.retry.hidden = false;
       report("Couldn’t load replacements.", true);
+    } finally {
+      if (request === loading) controls();
     }
   }
 
-  async function persist(find, suggest) {
-    if (busy) return;
+  async function update(work) {
+    if (busy || !loaded) return;
     busy = true;
-    els.form.inert = true;
-    els.list.inert = true;
+    controls();
     try {
-      if (suggest === null) await store.removeReplacement(find);
-      else await store.saveReplacement(find, suggest);
-      els.form.inert = false;
-      if (suggest !== null || editing?.find === find) edit(null);
-      report(suggest === null ? "Rule removed." : "Rule saved.");
-    } catch {
-      report("Couldn’t save the change. Check Chrome sync storage and try again.", true);
+      report(await work());
+    } catch (error) {
+      const message = /quota/i.test(error.message)
+        ? "Chrome storage quota reached. Remove some rules or turn off replacement sync."
+        : error.message || "Couldn’t save the change. Try again.";
+      report(message, true);
     } finally {
       busy = false;
-      els.form.inert = false;
-      els.list.inert = !els.retry.hidden;
-      els.save.disabled = !els.retry.hidden;
+      await refresh();
     }
   }
+
+  function persist(find, suggest) {
+    return update(async () => {
+      if (suggest === null) await store.removeReplacement(find);
+      else await store.saveReplacement(find, suggest, editing?.suggest ?? null);
+      els.form.inert = false;
+      if (suggest !== null || editing?.find === find) edit(null);
+      return suggest === null ? "Rule removed." : "Rule saved.";
+    });
+  }
+
+  els.form.addEventListener("input", () => {
+    if (loaded) report("");
+    preview();
+  });
+  els.sync.addEventListener("change", () => {
+    const enabled = els.sync.checked;
+    update(async () => {
+      await store.setReplacementSync(enabled);
+      return enabled ? "Replacements merged with Chrome sync." : "Using a local copy on this browser.";
+    });
+  });
+  els.importBtn.addEventListener("click", () => els.file.click());
+  els.file.addEventListener("change", () => {
+    const [file] = els.file.files ?? [];
+    els.file.value = "";
+    if (!file) return;
+    update(async () => {
+      const additions = parseReplacementFile(await file.text());
+      const { added, skipped } = await store.importReplacements(additions);
+      return `Imported ${added}. Skipped ${skipped} duplicate${skipped === 1 ? "" : "s"}.`;
+    });
+  });
+  els.exportBtn.addEventListener("click", () => {
+    const blob = new Blob([serializeReplacements(rules)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "proofly-replacements.json";
+    anchor.click();
+    URL.revokeObjectURL(url);
+    report(`Exported ${rules.length} rule${rules.length === 1 ? "" : "s"}.`);
+  });
 
   els.cancel.addEventListener("click", () => edit(null));
   els.form.addEventListener("submit", (event) => {

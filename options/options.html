@@ -99,7 +99,7 @@
           <div class="setting__intro">
             <h2 id="replacementTitle">Custom replacements</h2>
             <p class="muted">Suggest your preferred spelling or wording for whole words and phrases. Capitalisation must match.</p>
-            <p class="muted">Rules sync through Chrome and apply to notes and sites using All suggestions or Developer mode.</p>
+            <p class="muted">Applies to notes and sites using All suggestions or Developer mode. You choose which suggestions to apply.</p>
           </div>
           <div class="card">
             <form id="replacementForm" aria-labelledby="replacementTitle" autocomplete="off">
@@ -115,9 +115,24 @@
                 <button id="replacementCancel" type="button" class="btn" hidden>Cancel</button>
               </div>
             </form>
+            <div id="replacementPreview" class="replacement-preview" aria-live="polite" hidden></div>
             <p id="replacementStatus" class="muted transfer-status" role="status"></p>
             <button type="button" class="btn" id="replacementRetry" hidden>Retry</button>
             <ul id="replacementList" aria-label="Saved replacements"></ul>
+            <div class="replacement-tools">
+              <label class="toggle-setting" for="replacementSync">
+                <span class="toggle-setting__copy">
+                  <strong>Sync replacements with Chrome</strong>
+                  <span id="replacementHint" class="muted"></span>
+                </span>
+                <input id="replacementSync" type="checkbox" role="switch" disabled />
+              </label>
+              <div class="replacement-actions">
+                <input id="replacementFile" type="file" accept=".json,application/json" hidden />
+                <button type="button" class="btn" id="replacementImport" disabled>Import JSON</button>
+                <button type="button" class="btn" id="replacementExport" disabled>Export JSON</button>
+              </div>
+            </div>
           </div>
         </div>
         <details id="advancedRules" class="advanced-rules" hidden>

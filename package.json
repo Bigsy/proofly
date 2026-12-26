@@ -2,7 +2,7 @@
   "name": "proofly",
   "private": true,
   "license": "MIT",
-  "version": "0.1.22",
+  "version": "0.1.23",
   "description": "Proofly — private, on-device proofreading Chrome extension (no build step; this package holds the dev/test tooling).",
   "scripts": {
     "test": "vitest run",
@@ -12,6 +12,7 @@
     "check:harper-update": "node tools/check-harper-update.mjs",
     "vendor:harper": "bash tools/vendor-harper.sh",
     "vendor:harper:check": "bash tools/vendor-harper.sh --check",
+    "benchmark:harper": "node tools/benchmark-harper.mjs",
     "verify:harper": "node tools/verify-harper.mjs",
     "pack:store": "bash tools/package-store.sh"
   },

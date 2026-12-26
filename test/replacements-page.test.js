@@ -13,9 +13,11 @@ async function setup(sync = {}, overrides = {}) {
   installChromeStorageStub(sync);
   document.body.innerHTML = options.match(/<body>([\s\S]*)<\/body>/)[1];
   const els = {};
-  for (const name of ["Form", "Find", "Suggest", "Cancel", "Save", "List", "Status", "Retry"]) {
+  for (const name of ["Form", "Find", "Suggest", "Cancel", "Save", "List", "Status", "Retry", "Preview", "Sync", "Hint", "File"]) {
     els[name.toLowerCase()] = document.getElementById("replacement" + name);
   }
+  els.importBtn = document.getElementById("replacementImport");
+  els.exportBtn = document.getElementById("replacementExport");
   await initReplacementsPage({ els, store: { ...store, ...overrides } });
   return els;
 }
@@ -33,7 +35,7 @@ it("renders terms as text, rejects duplicates and retains an edit after a failed
   chrome.storage.sync.set.mockRejectedValueOnce(new Error("quota"));
   els.save.click();
   await vi.waitFor(() => {
-    expect(els.status.textContent).toContain("Couldn’t save");
+    expect(els.status.textContent).toContain("quota");
     expect(els.save.disabled).toBe(false);
   });
   expect(els.status.classList.contains("error")).toBe(true);
@@ -45,8 +47,8 @@ it("renders terms as text, rejects duplicates and retains an edit after a failed
 });
 
 it("retries a failed initial load and validates the form", async () => {
-  const loadReplacements = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue([]);
-  const els = await setup({}, { loadReplacements });
+  const loadReplacementState = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ rules: [], sync: true });
+  const els = await setup({}, { loadReplacementState });
   expect(els.retry.hidden).toBe(false);
   expect(els.save.disabled).toBe(true);
   els.retry.click();
@@ -56,4 +58,23 @@ it("retries a failed initial load and validates the form", async () => {
   els.save.click();
   expect(els.status.textContent).toContain("different");
   expect(chrome.storage.sync.set).not.toHaveBeenCalled();
+});
+
+it("previews literal wording safely and explains a loop before saving", async () => {
+  const els = await setup({ "customReplacement:email": "e-mail" });
+  const input = () => els.suggest.dispatchEvent(new Event("input", { bubbles: true }));
+  els.find.value = "e-mail";
+  els.suggest.value = "<b>email</b>";
+  input();
+  expect(els.preview.querySelector("ins").textContent).toBe("<b>email</b>");
+  expect(els.preview.querySelector("b")).toBeNull();
+  els.suggest.value = "email";
+  input();
+  expect(els.preview.textContent).toContain("loop");
+  els.save.click();
+  await vi.waitFor(() => expect(els.status.textContent).toContain("loop"));
+  expect(els.preview.hidden).toBe(true);
+  expect(chrome.storage.sync.set).not.toHaveBeenCalled();
+  await chrome.storage.sync.set({ "customReplacement:e-mail": "email" });
+  await vi.waitFor(() => expect(els.list.querySelectorAll(".replacement-paused")).toHaveLength(2));
 });

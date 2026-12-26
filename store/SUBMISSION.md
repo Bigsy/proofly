@@ -8,7 +8,7 @@ This file is reviewer/dashboard copy for Proofly. Keep it consistent with
 Proofly provides private, on-device proofreading and writing assistance in
 Chrome. It proofreads text in the side-panel editor and, after per-site user
 opt-in, in editable fields on websites. It also includes a local notes library,
-a custom dictionary, user-imported Harper Weirpacks, rewrite prompts, and
+a custom dictionary, replacement rules, user-imported Harper Weirpacks, rewrite prompts, and
 optional user-configured GitHub sync for notes.
 
 ## Permission Justifications
@@ -20,7 +20,7 @@ panel.
 panel and opted-in pages share a local proofreading engine without keeping a
 visible page open.
 
-`storage`: Saves notes, custom dictionary entries, imported Harper Weirpacks,
+`storage`: Saves notes, custom dictionary entries, replacement rules, imported Harper Weirpacks,
 custom rewrite prompts, enabled-site intent, options, sync settings, and sync
 state. Both storage areas are restricted to trusted extension contexts; the
 opted-in website content script receives only its sanitized dictionary/settings
@@ -64,6 +64,10 @@ user enables Proofly on a website, Proofly reads the focused editable field on
 that enabled site to provide proofreading suggestions and apply user-selected
 fixes.
 
+Custom replacements sync through Chrome by default. Users can keep a local
+copy instead, or import and export rules as JSON. Matching runs in the
+extension. The page receives only matching suggestions.
+
 Proofreading runs locally through packaged Harper WebAssembly and makes no
 network request. Rewriting uses Chrome's built-in on-device Rewriter API only
 after an explicit user action. Proofly does not send either text to Proofly
@@ -85,7 +89,7 @@ Data collected:
 - User activity: enabled-site preferences and extension settings.
 - Authentication information: GitHub personal access token, only if the user
   enables GitHub notes sync.
-- User content: notes, dictionary entries, imported Weirpacks, custom prompts,
+- User content: notes, dictionary entries, replacement rules, imported Weirpacks, custom prompts,
   and editor text.
 
 Data use certifications:

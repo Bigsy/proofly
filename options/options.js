@@ -194,6 +194,8 @@ initReplacementsPage({
     form: $("replacementForm"), find: $("replacementFind"), suggest: $("replacementSuggest"),
     save: $("replacementSave"), cancel: $("replacementCancel"), status: $("replacementStatus"),
     list: $("replacementList"), retry: $("replacementRetry"),
+    preview: $("replacementPreview"), sync: $("replacementSync"), hint: $("replacementHint"),
+    file: $("replacementFile"), importBtn: $("replacementImport"), exportBtn: $("replacementExport"),
   },
   store: replacementsStore,
 });

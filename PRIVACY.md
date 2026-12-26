@@ -28,7 +28,10 @@ Proofly stores the following data in Chrome extension storage:
   exports. Restoring a copy creates a new note subject to your sync settings.
 - A custom dictionary of words you choose to suppress.
 - Custom replacement rules, including the words or phrases to find and
-  suggest. These sync through Chrome separately from your dictionary.
+  suggest. These sync through Chrome by default, separately from your
+  dictionary. Turn off **Sync replacements with Chrome** to use a local
+  copy. Existing synced copies remain. Turning sync back on merges new
+  rules. Exporting creates a plain JSON file of the active rules.
   The extension matches them locally and sends only matching suggestions
   to the content script on an enabled site.
 - Harper Weirpack archives you choose to import.
@@ -82,7 +85,7 @@ Proofly does not share your proofreading or rewriting text with Proofly servers.
 Proofly sends your token to GitHub during setup and sync. GitHub receives note
 data and, if enabled separately, Weirpacks when you sync them.
 
-Chrome may sync extension storage, such as your custom dictionary, custom
+Chrome may sync extension storage, such as your custom dictionary, replacement rules, custom
 prompts, proofreading preferences, imported Weirpacks, enabled-site list, and
 GitHub credentials when sharing is enabled, between Chrome profiles signed in to the same Google account
 according to your Chrome sync settings.

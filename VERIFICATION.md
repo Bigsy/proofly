@@ -22,6 +22,32 @@ Pinned engine: Harper 3.2.0. Last updated: 2026-12-26.
 - `npm run lint` and `npm run pack:store`: source hygiene, pinned asset hashes,
   third-party notices, and upload archive contents.
 
+## Proofreading quality across Harper releases
+
+Run `npm run benchmark:harper` to compare the packaged engine with the
+reviewed baseline in `test/fixtures/proofreading-quality-baseline.json`.
+Add `-- --details` to see missed targets, secondary suggestions and rules
+that flagged clean sentences. CI uses `-- --check` to fail on any individual
+regression or removed sample, even if gains elsewhere balance the totals.
+
+The separate synthetic corpus has 120 handwritten pairs. Each
+`{error|correction}` marks one target and generates a matched clean control.
+It exercises the real Harper service with Proofly defaults, no dictionary,
+Weirpacks or custom replacements. Only actionable suggestions count.
+Detection means an edit touches the marked span. A primary or alternative
+fix must produce the entire expected sentence with a single edit. Flagged
+only means the engine detected the issue but offered no exact fix. A clean
+edit is a potential false positive, including optional style changes.
+Treat these scores as regression checks for this sample, not an estimate
+of accuracy on users’ writing.
+
+Review the detailed output and any changed examples before accepting a
+new baseline with `npm run benchmark:harper -- --update-baseline`. Inspect
+the JSON diff alongside the package pin and vendor hashes. The historical
+reviewed corpus below stays unchanged.
+
+## Harper regression fixtures
+
 The reviewed corpus is `test/fixtures/harper-reviewed-corpus.json`. It locks
 policy outcomes rather than Harper's diagnostic prose, and explicitly records
 the expected miss `I seen two loafs yesterday`.
@@ -298,3 +324,31 @@ Completed on Chrome Beta 151.0.7922.19 using the dedicated profile:
   Harper worker and simulated GitHub responses. Checked light and dark
   layouts, search, level persistence, removal, switching repositories and
   refusal to overwrite an unreadable Weirpack index.
+
+## Proofly 0.1.23 — 2026-12-26
+
+The Harper 3.2.0 quality baseline uses 24 pairs per category. The final
+column counts clean sentences that received at least one suggested edit.
+
+| Category | Detected | Primary fix | Alternative fix | Missed | Clean flagged |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| British English | 19 | 17 | 1 | 5 | 0 |
+| Everyday messages | 24 | 19 | 4 | 0 | 0 |
+| Technical writing | 24 | 18 | 4 | 0 | 0 |
+| Word confusions | 11 | 11 | 0 | 13 | 1 |
+| Grammar and punctuation | 17 | 16 | 0 | 7 | 0 |
+| **Total** | **95** | **81** | **9** | **25** | **1** |
+
+Five detected issues had no exact fix. The sole clean edit proposed
+“headteacher” for “head teacher”. The benchmark runs separately from timing
+and size checks. It uses no user data.
+
+- All 957 unit tests passed. Lint, vendor integrity, the benchmark comparison
+  and performance checks passed. Harper measured 19.90 MiB installed,
+  8.13 MiB compressed, 557 ms cold setup and 35 ms warm.
+- Loaded the 110-file upload archive in an isolated Chrome Beta profile.
+  Verified preview, a single loop warning, browser-only storage, a custom
+  replacement alongside real Harper spelling suggestions, Apply all and Undo.
+  Inspected the light desktop and narrow dark layouts.
+- All 35 browser tests passed. These cover JSON export and reimport, a
+  disabled sync switch across reloads, blocked loops and live page updates.

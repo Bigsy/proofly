@@ -105,8 +105,23 @@ is enabled.
   When matches overlap, the earliest custom match wins, with the longest
   phrase winning ties. Custom matches take priority over Harper. Proofly also
   respects the spelling and capitalisation of the preferred phrase.
-  Rules sync through Chrome independently of the dictionary switch. They
-  apply to notes and sites using All suggestions or Developer mode.
+  These rules apply to notes and sites using All suggestions or Developer
+  mode. A live preview shows the proposed change before you save.
+  Proofly rejects exact replacement loops, such as `email` → `e-mail` →
+  `email`. If a loop arrives through Chrome sync, its rules pause until
+  you edit or remove one of them.
+
+  **Sync replacements with Chrome** is on by default and independent of
+  dictionary sync. Switch it off to work on a browser-only copy. Existing
+  synced rules stay on other devices. Switching it back on merges new
+  rules. Local removals do not remove synced entries. If the same phrase
+  has two suggestions, the merge stops and your local copy stays active.
+  Edit the local rule to match the synced one or remove it before retrying.
+
+  **Export JSON** downloads the active rules as `proofly-replacements.json`.
+  **Import JSON** adds rules from a previous export, skips identical pairs
+  and rejects the whole import if any rule is invalid, conflicts or creates
+  a loop. Imports use the currently selected storage mode.
 - **English dialect setting** — Auto follows the browser locale (falling back
   to American), or choose American, British, Australian, Canadian, or Indian.
 - **Rewrite (tone) dropdown** — rewrites the whole editor text with Chrome's

@@ -213,3 +213,43 @@ test("custom replacements persist and work with Harper, Apply all and Undo", asy
   await page.close();
   await options.close();
 });
+
+test("local replacement rules preview, round-trip through JSON and reject loops", async () => {
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extensionId}/options/options.html`);
+  const sync = page.locator("#replacementSync");
+  const list = page.locator("#replacementList");
+  const row = list.locator("li").filter({ hasText: "teamwiki" });
+  const status = page.locator("#replacementStatus");
+  await expect(sync).toBeEnabled();
+  await sync.uncheck();
+  await expect(status).toContainText("local copy");
+  await page.locator("#replacementFind").fill("teamwiki");
+  await page.locator("#replacementSuggest").fill("team wiki");
+  await expect(page.locator("#replacementPreview ins")).toHaveText("team wiki");
+  await page.locator("#replacementSave").click();
+  await expect(row).toHaveCount(1);
+  await page.reload();
+  await expect(row).toHaveCount(1);
+  await expect(sync).not.toBeChecked();
+  expect(await page.evaluate(() => chrome.storage.sync.get("customReplacement:teamwiki"))).toEqual({});
+
+  const downloaded = page.waitForEvent("download");
+  await page.locator("#replacementExport").click();
+  const file = await downloaded;
+  expect(file.suggestedFilename()).toBe("proofly-replacements.json");
+  await row.getByRole("button", { name: /Remove replacement/ }).click();
+  await row.getByRole("button", { name: /Confirm removal/ }).click();
+  await expect(row).toHaveCount(0);
+  await page.locator("#replacementFile").setInputFiles(await file.path());
+  await expect(row).toHaveCount(1);
+  await page.locator("#replacementFind").fill("team wiki");
+  await page.locator("#replacementSuggest").fill("teamwiki");
+  await page.locator("#replacementSave").click();
+  await expect(status).toContainText("loop");
+  await sync.check();
+  await expect(status).toContainText("merged");
+  expect(await page.evaluate(() => chrome.storage.sync.get("customReplacement:teamwiki")))
+    .toEqual({ "customReplacement:teamwiki": "team wiki" });
+  await page.close();
+});

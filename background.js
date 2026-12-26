@@ -539,6 +539,10 @@ chrome.permissions.onRemoved.addListener(async ({ origins }) => {
 // Sync changes from other devices (or the popup): re-reconcile, and tear
 // down live tabs for any site whose intent was just switched off.
 chrome.storage.onChanged.addListener(async (changes, area) => {
+  if (replacementsChanged(changes, area)) {
+    replacementRules = null;
+    await broadcastPageStorage({ type: PAGE_REPLACEMENTS_CHANGED });
+  }
   if (area === "local") {
     if (isDictionaryStorageChange(changes, area) || isWeirpackStorageChange(changes)) {
       harper.invalidate();
@@ -570,10 +574,6 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
     return;
   }
   if (area !== "sync") return;
-  if (replacementsChanged(changes, area)) {
-    replacementRules = null;
-    await broadcastPageStorage({ type: PAGE_REPLACEMENTS_CHANGED });
-  }
   if (changes[SITE_PREFERENCES_KEY]) {
     const next = normalizeSitePreferences(changes[SITE_PREFERENCES_KEY].newValue);
     sitePreferences = next;

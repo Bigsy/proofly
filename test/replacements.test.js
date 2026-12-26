@@ -5,7 +5,7 @@ import {
   CUSTOM_REPLACEMENT, MAX_FIND, prioritizeReplacements, validReplacement, withReplacements,
 } from "../lib/replacements.js";
 import {
-  loadReplacements, removeReplacement, saveReplacement,
+  loadReplacements, removeReplacement, saveReplacement, setReplacementSync,
 } from "../lib/replacements-store.js";
 import {
   createDocumentProofreadWindows, DOCUMENT_WINDOW_OVERLAP_CODE_UNITS, mergeWindowCorrections,
@@ -126,4 +126,20 @@ it("rejects a stale replacement read if a rule is removed mid-request", async ()
   await removeReplacement("Github");
   gate.resolve();
   expect(await pending).toEqual({ type: "harper:stale", requestId: 1 });
+});
+
+it("invalidates the worker cache for local-only rules without exposing the list", async () => {
+  const stub = makeChromeWorkerStub({ tabs: [{ id: 1, url: "https://one.test/" }] });
+  const { forwardHarperRequest, pageStorageSnapshot } = await loadBackgroundWorker(stub);
+  const lint = () => forwardHarperRequest({ type: "harper:lint", text: "Github", requestId: 1 });
+  expect((await lint()).corrections).toEqual([]);
+  await setReplacementSync(false);
+  await saveReplacement("Github", "GitHub");
+  await saveReplacement("private", "unrelated");
+  expect((await lint()).corrections).toMatchObject([{ correction: "GitHub" }]);
+  expect(stub.sentMessages.at(-1).message).toEqual({ type: PAGE_REPLACEMENTS_CHANGED });
+  expect(JSON.stringify([await pageStorageSnapshot(), stub.sentMessages, stub.runtimeMessages])).not.toContain("unrelated");
+  expect(await stub.chrome.storage.sync.get("customReplacement:Github")).toEqual({});
+  await removeReplacement("Github");
+  expect((await lint()).corrections).toEqual([]);
 });

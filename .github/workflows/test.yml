@@ -22,6 +22,8 @@ jobs:
       - run: npm test
       - name: Check Harper size and performance budgets
         run: npm run verify:harper
+      - name: Compare proofreading quality with the reviewed baseline
+        run: npm run benchmark:harper -- --check
       - run: npx playwright install --with-deps chromium
       - name: Run extension fixtures in an isolated Chromium profile
         run: npm run test:browser

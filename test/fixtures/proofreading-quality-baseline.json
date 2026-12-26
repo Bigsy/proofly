@@ -1,0 +1,485 @@
+{
+  "version": "3.2.0",
+  "scores": {
+    "british | What {color|colour} is your front door?": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "british | My {favorite|favourite} café is near the station.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "british | We walked through the city {center|centre}.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "british | Please {organisse|organise} the tickets by date.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "british | Are you {traveling|travelling} by train?": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "british | The old {theater|theatre} has reopened.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "british | Try a different {flavor|flavour} next time.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "british | I need a new driving {license|licence}.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "british | We booked a {neighboring|neighbouring} room.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "british | The {defense|defence} played well on Saturday.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "british | His {behavior|behaviour} surprised the whole team.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "british | The builders used a {meter|metre} of copper pipe.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "british | The application was {canceled|cancelled} last week.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "british | The school bought twelve {liters|litres} of paint.": {
+      "result": "flagged",
+      "falsePositives": 0
+    },
+    "british | The {catalog|catalogue} lists every item in stock.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "british | The {harbor|harbour} was empty before dawn.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "british | Our {flattt|flat} overlooks the park.": {
+      "result": "alternative",
+      "falsePositives": 0
+    },
+    "british | She keeps a spare {tire|tyre} in the boot.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "british | The {labor|labour} costs rose in June.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "british | The {humor|humour} was lost in translation.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "british | We need an {anonimised|anonymised} copy of the report.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "british | Your {judgementt|judgement} was sound.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "british | Please check the {timetble|timetable} before you leave.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "british | The {parcle|parcel} arrived on Tuesday.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | Can you send me {teh|the} link?": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | I will call you {tommorow|tomorrow}.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | Are you {comming|coming} tonight?": {
+      "result": "alternative",
+      "falsePositives": 0
+    },
+    "american | Thanks for {youre|your} help.": {
+      "result": "alternative",
+      "falsePositives": 0
+    },
+    "american | I can {definately|definitely} make it.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | We are {runing|running} late.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | Please {rember|remember} to bring your keys.": {
+      "result": "flagged",
+      "falsePositives": 0
+    },
+    "american | That sounds {wierd|weird} to me.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | The train is {alredy|already} here.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | We had {alot|a lot} of fun.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | I {cant|can't} find the address.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | Did you {recieve|receive} my message?": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | The {restaraunt|restaurant} opens at noon.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | Happy {brithday|birthday}, Sam!": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | I left my {umbrellla|umbrella} on the bus.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | Please {foward|forward} this to Alex.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | That was a lovely {suprise|surprise}.": {
+      "result": "alternative",
+      "falsePositives": 0
+    },
+    "american | The café is just {arround|around} the corner.": {
+      "result": "alternative",
+      "falsePositives": 0
+    },
+    "american | I will be there in {fivve|five} minutes.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | I hope you feel {beter|better} soon.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | Can we {rescheduel|reschedule} our meeting?": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | I sent the {attachement|attachment} yesterday.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | We are {realy|really} happy for you.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | I will {probaly|probably} arrive before lunch.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | Restart the server {befor|before} running the tests.": {
+      "result": "flagged",
+      "falsePositives": 0
+    },
+    "american | The API {retuns|returns} an empty array.": {
+      "result": "alternative",
+      "falsePositives": 0
+    },
+    "american | The database {conection|connection} timed out.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | The JSON file contains a {dupplicate|duplicate} key.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | The build {faild|failed} on Linux.": {
+      "result": "alternative",
+      "falsePositives": 0
+    },
+    "american | The README describes the {instalation|installation} process.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | Set the default {enviroment|environment} variable.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | Commit the change to {Github|GitHub}.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | We need to {seperate|separate} the two modules.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | The {paramater|parameter} is optional.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | This function accepts {a|an} integer.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | The {cachhe|cache} expires after ten minutes.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | The worker {proceses|processes} one request at a time.": {
+      "result": "alternative",
+      "falsePositives": 0
+    },
+    "american | The CSS file is {misssing|missing} from the archive.": {
+      "result": "flagged",
+      "falsePositives": 0
+    },
+    "american | The {dependancy|dependency} is pinned to a specific version.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | The browser stores the {preferances|preferences} locally.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | Back up the {configuraton|configuration} before migrating.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | This release {improvs|improves} performance on Windows.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | The {docummentation|documentation} covers both options.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | This {algoritm|algorithm} uses less memory.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | The server returns {an|a} JSON object.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | The {defualt|default} branch is called main.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | The test suite runs {automaticaly|automatically} on every push.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | The query {returnss|returns} three rows.": {
+      "result": "alternative",
+      "falsePositives": 0
+    },
+    "american | I left my coat over {their|there}.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "american | The children packed {there|their} bags.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | {Your|You're} going to love this.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "american | Please bring {you're|your} passport.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "american | The dog wagged {it's|its} tail.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | {Its|It's} raining outside.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "american | We should {of|have} left earlier.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | I could {of|have} sworn I saw her.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | He would {of|have} called if he knew.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | The rain will {effect|affect} our plans.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | The medicine had no {affect|effect}.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | I would rather walk {then|than} drive.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "american | The bag is {to|too} heavy.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "american | I want {too|to} go home.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | Please take a deep {breathe|breath}.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | Remember to {breath|breathe} slowly.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "american | Try not to {loose|lose} your keys.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | We need to {insure|ensure} that everyone has a seat.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "american | The team will {except|accept} the offer.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "american | We ordered more paper and {stationary|stationery}.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "american | The head teacher gave me some useful {advise|advice}.": {
+      "result": "primary",
+      "falsePositives": 1
+    },
+    "american | Please {advice|advise} us on the next steps.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "american | The invitation came from my {collage|colleague}.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "american | I bought a {pear|pair} of shoes.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "american | The cat {are|is} asleep.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "american | My friends {is|are} waiting outside.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "american | She {have|has} two sisters.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | They {was|were} here last night.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | He {don't|doesn't} like spinach.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | I {seen|saw} the film yesterday.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "american | She {goed|went} home early.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | The baker sold two {loafs|loaves} of bread.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "american | We saw three {mouses|mice} in the garden.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "american | He ate {a|an} apple.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | It took {a|an} hour to finish.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | I bought {an|a} bicycle.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | We need {an|a} university degree.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | She is {a|an} honest person.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | This {is is|is} my seat.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | We walked {to to|to} the park.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | I read {the the|the} report twice.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | I{ |}’m ready to leave.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "american | However{|,} the train arrived on time.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | We bought bread, milk{|,} and eggs.": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | Please wait{ |}!": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | Hello,{| }how are you?": {
+      "result": "primary",
+      "falsePositives": 0
+    },
+    "american | {we|We} visited the museum yesterday.": {
+      "result": "missed",
+      "falsePositives": 0
+    },
+    "american | My birthday is in {june|June}.": {
+      "result": "flagged",
+      "falsePositives": 0
+    }
+  }
+}

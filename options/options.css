@@ -845,6 +845,27 @@ textarea { display: block; width: 100%; }
 }
 .replacement-row .btn { padding: 5px 10px; font-size: 12px; }
 #replacementStatus.error { color: var(--error); }
+.replacement-preview {
+  margin-top: 12px;
+  padding: 10px 12px;
+  font-size: 13px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.replacement-preview del { color: var(--muted); }
+.replacement-preview ins { font-weight: 600; text-decoration: none; }
+.replacement-preview.error, .replacement-paused { color: var(--error); }
+.replacement-paused { font-size: 12px; }
+.replacement-tools {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 12px;
+}
+.replacement-tools .btn { font-size: 12px; padding: 6px 10px; }
 @media (max-width: 510px) {
   #replacementForm label { flex-basis: 100%; }
   #replacementForm .replacement-arrow { display: none; }
