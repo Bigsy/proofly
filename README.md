@@ -39,8 +39,8 @@ is enabled.
   `<input>`s, and simple `contenteditable` textbox editors such as Slack's
   message composer.
   On an enabled site, use **Proofreading level** in the toolbar menu to show
-  **All suggestions**, **Essentials** (spelling, grammar and punctuation) or
-  **Spelling only**. These filters apply to the suggestions your global
+  **All suggestions**, **Essentials** (spelling, grammar and punctuation),
+  **Spelling only** or [**Developer mode**](#developer-mode). These filters apply to the suggestions your global
   rules allow. They sync through Chrome and leave the notes editor unchanged.
   Off everywhere by default — see
   [Proofread on any website](#proofread-on-any-website-per-site-opt-in) below.
@@ -202,6 +202,27 @@ Useful to know:
   ProseMirror, Quill, CKEditor 4 and 5, TinyMCE, Lexical, Slate, Draft.js,
   Trix and CodeMirror 5 and 6 in prose mode. Support varies by site and
   editor configuration. Google Docs and cross-origin frames remain best effort.
+
+## Developer mode
+
+Choose **Proofreading level → Developer mode** in Proofly’s toolbar menu
+for an enabled website. For notes, turn on **Options → Developer mode for
+notes** in the editor. The notes preference applies to all notes in this
+browser. Both controls are off by default.
+
+Proofly checks prose, including Markdown link labels and image alt text,
+while skipping link destinations, inline backtick code, fenced code blocks,
+URLs, email addresses, file paths, identifiers such as `getUserName` and
+`user_name`, and environment variables such as `$HOME`. It also recognises
+common terminal commands on their own lines.
+
+For example, in ``See [wierd](docs/wierd.md) and run `npm test`.`` only
+the visible word **wierd** is corrected. Apply all keeps the destination and
+command intact. Use backticks for unusual commands or ambiguous filenames.
+An unfinished code fence protects everything through the end of the text.
+
+This setting applies to proofreading. **Rewrite** still processes the entire
+note, so use rewrite preview to check code before accepting a rewrite.
 
 ## Custom dictionary
 

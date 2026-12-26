@@ -1176,6 +1176,35 @@ test("site level filters live packaged Harper results without editing text", asy
   await expect(field).toHaveValue(text);
 });
 
+test("Developer mode protects inline code and link targets on live and newly loaded sites", async () => {
+  test.skip(!!process.env.PROOFLY_BROWSER_PROFILE || process.env.PROOFLY_USE_REAL_MODEL === "1",
+    "Exercises synced preferences in a disposable profile only");
+  const page = await context.newPage();
+  await page.goto(`${baseURL}/textarea.html`);
+  const field = page.locator("#field");
+  const issues = page.locator("#proofly-highlight-host .squiggle-box");
+  const text = "See `wierd colur` and [wierd](https://wierd.test).";
+  await field.fill(text);
+  await expect.poll(() => issues.count(), { timeout: 10_000 }).toBeGreaterThan(1);
+  try {
+    await controllerPage.evaluate(() =>
+      chrome.storage.sync.set({ sitePreferences: { "http://127.0.0.1/*": "developer" } }));
+    await expect(issues).toHaveCount(1);
+    await page.reload();
+    await field.fill(text);
+    await expect(issues).toHaveCount(1);
+    await field.evaluate((el) => {
+      const at = el.value.indexOf("[wierd]") + 2;
+      el.setSelectionRange(at, at);
+      el.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 50, clientY: 55 }));
+    });
+    await page.locator("#proofly-highlight-host .citem__choice").first().click();
+    await expect(field).toHaveValue(text.replace("[wierd]", "[weird]"));
+  } finally {
+    await controllerPage.evaluate(() => chrome.storage.sync.remove("sitePreferences"));
+  }
+});
+
 // Denial path: mirrors the popup's Disable (drop synced intent, then the
 // grant) and asserts the SW side — unregistration plus the teardown
 // broadcast reaching a live tab whose squiggles are on screen. Kept LAST:

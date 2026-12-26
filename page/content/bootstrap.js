@@ -23,7 +23,7 @@
     const response = await chrome.runtime.sendMessage({ type: "proofly:site-guard" });
     if (response?.allowed !== true) return;
     const module = await import(chrome.runtime.getURL("page/content/index.js"));
-    module.restartProoflyPage();
+    module.restartProoflyPage(response.developerMode);
     window.__prooflyPageLoaded = true;
   } catch {
     // An invalidated extension or a failed import leaves the frame inert.

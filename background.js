@@ -89,7 +89,7 @@ async function hasHarperOffscreen() {
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === PAGE_SITE_GUARD) {
-    allowPageBootstrap(_sender).then((allowed) => sendResponse({ allowed }))
+    pageBootstrapSettings(_sender).then(sendResponse)
       .catch(() => sendResponse({ allowed: false }));
     return true;
   }
@@ -125,15 +125,16 @@ function senderPattern(sender) {
 
 // Live all-frame injection may reach other granted origins. Only confirm
 // the requesting frame's own site, keeping the list inside the worker.
-async function allowPageBootstrap(sender) {
+async function pageBootstrapSettings(sender) {
   const requested = senderPattern(sender);
-  if (!requested) return false;
+  if (!requested) return { allowed: false };
   await storageAccessReady;
-  const data = await chrome.storage.sync.get(SITES_KEY);
+  const data = await chrome.storage.sync.get([SITES_KEY, SITE_PREFERENCES_KEY]);
   const intent = asSiteMap(data?.[SITES_KEY]);
   const intendedPattern = Object.keys(intent)
     .find((pattern) => intent[pattern] && samePattern(pattern, requested));
-  return !!intendedPattern && await chrome.permissions.contains({ origins: [intendedPattern] });
+  const allowed = !!intendedPattern && await chrome.permissions.contains({ origins: [intendedPattern] });
+  return { allowed, developerMode: allowed && data[SITE_PREFERENCES_KEY]?.[requested] === "developer" };
 }
 
 export async function pageStorageSnapshot() {
@@ -558,7 +559,9 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
     const changed = new Set([...Object.keys(before), ...Object.keys(next)]);
     for (const pattern of changed) {
       if (before[pattern] === next[pattern]) continue;
-      await broadcastPageStorage({ type: PAGE_SITE_PREFERENCE_CHANGED, pattern });
+      await broadcastPageStorage({
+        type: PAGE_SITE_PREFERENCE_CHANGED, pattern, developerMode: next[pattern] === "developer",
+      });
     }
   }
   const dictionaryChanged = isDictionaryStorageChange(changes, area);

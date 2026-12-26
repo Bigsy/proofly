@@ -206,3 +206,14 @@ describe("menu actions", () => {
     expect(closeSpy).toHaveBeenCalled();
   });
 });
+
+it("offers Developer mode on enabled sites and preserves other sites' preferences", async () => {
+  const { chrome } = await loadPopup({ intent: { [GH]: true }, granted: [GH], preferences: { [EX]: "spelling" } });
+  expect($("developerHint").hidden).toBe(true);
+  $("siteMode").value = "developer";
+  $("siteMode").dispatchEvent(new Event("change"));
+  await settle();
+  expect($("developerHint").hidden).toBe(false);
+  expect((await chrome.storage.sync.get(SITE_PREFERENCES_KEY))[SITE_PREFERENCES_KEY])
+    .toEqual({ [GH]: "developer", [EX]: "spelling" });
+});

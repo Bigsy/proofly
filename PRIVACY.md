@@ -28,7 +28,8 @@ Proofly stores the following data in Chrome extension storage:
   exports. Restoring a copy creates a new note subject to your sync settings.
 - A custom dictionary of words you choose to suppress.
 - Harper Weirpack archives you choose to import.
-- Saved custom rewrite prompts and a local rewrite preview preference.
+- Saved custom rewrite prompts and local preferences for rewrite preview
+  and Developer mode in notes.
 - Proofreading dialect and per-rule preferences (synced through Chrome).
 - Enabled sites and the proofreading level you choose for each site. These
   preferences can sync through Chrome.

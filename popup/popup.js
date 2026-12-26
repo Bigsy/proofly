@@ -27,6 +27,7 @@ const els = {
   siteNote: $("siteNote"),
   siteModeRow: $("siteModeRow"),
   siteMode: $("siteMode"),
+  developerHint: $("developerHint"),
   activateSynced: $("activateSynced"),
   allowAllSites: $("allowAllSites"),
 };
@@ -114,6 +115,7 @@ async function refreshSiteRow() {
   els.siteNote.textContent = "Enabled on another device — click to activate here.";
   els.siteModeRow.hidden = !intended;
   els.siteMode.value = normalizeSitePreference(preferences[pattern]);
+  els.developerHint.hidden = !intended || els.siteMode.value !== "developer";
 }
 
 async function refreshAccessControls() {
@@ -194,6 +196,7 @@ els.siteMode.addEventListener("change", async () => {
   els.siteMode.disabled = true;
   try {
     await writeSitePreference(pattern, els.siteMode.value);
+    els.developerHint.hidden = els.siteMode.value !== "developer";
     setStatus("ok", "Proofreading ready.");
   } catch {
     setStatus("error", "Couldn’t save this setting.");

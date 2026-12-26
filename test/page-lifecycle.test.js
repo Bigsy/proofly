@@ -1347,3 +1347,30 @@ describe("teardown", () => {
     expect(globalThis.chrome.runtime.onMessage.removeListener).toHaveBeenCalledWith(listener);
   });
 });
+
+describe("Developer mode", () => {
+  it("tracks fences outside a focused window and writes back at the original offset", async () => {
+    const mock = mockWith((text) => ({
+      corrections: [...text.matchAll(/seen/g)].map(({ index }) => ({
+        startIndex: index, endIndex: index + 4, correction: "saw", types: ["grammar"],
+      })),
+    }));
+    await loadContentPage({ mock });
+    const listener = chrome.runtime.onMessage.addListener.mock.calls.at(-1)[0];
+    listener({ type: PAGE_SITE_PREFERENCE_CHANGED, pattern: "http://localhost/*", developerMode: true });
+    stubFieldGeometry();
+    stubRangeRects([{ left: 10, top: 40, width: 60, height: 16 }]);
+    focusField();
+    const prefix = "```js\n" + "code ".repeat(4_000) + "seen\n```\n😀 ";
+    typeInField(prefix + BAD);
+    await tick(1100);
+    const input = mock.ledger.instances[0].proofreadCalls[0];
+    expect(input.match(/seen/g)).toHaveLength(1);
+    expect(input.endsWith(BAD)).toBe(true);
+    expect(squiggleBoxes()).toHaveLength(1);
+    clickFieldAt(prefix.length + 4);
+    pagePopup().querySelector(".citem__choice").click();
+    await settle();
+    expect(field().value).toBe(prefix + "I saw it.");
+  });
+});

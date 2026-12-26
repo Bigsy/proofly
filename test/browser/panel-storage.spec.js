@@ -155,3 +155,22 @@ test("preview highlights changes, Escape discards and Accept is undoable", async
   await expect(editor).toHaveValue("The dog sat.");
   await page.close();
 });
+
+test("Developer mode protects code through real Harper Apply all and Undo", async () => {
+  const page = await openPanel();
+  if (await page.locator("#library").isVisible()) await page.locator("#newDocBtn").click();
+  await page.locator(".options summary").click();
+  await page.locator("#developerMode").check();
+  const text = "😀 `wierd` See [wierd](https://wierd.test/a(b)).\n```js\nconst wierd = 1;\n```\nThis is wierd.";
+  const editor = page.locator("#editor");
+  await editor.fill(text);
+  await expect(page.locator("#summary")).toHaveText("2 corrections suggested.", { timeout: 10_000 });
+  await page.locator("#summary").click();
+  await page.locator("#applyBtn").click();
+  await expect(editor).toHaveValue(text.replace("[wierd]", "[weird]").replace("is wierd.", "is weird."));
+  await page.locator("#toastUndo").click();
+  await expect(editor).toHaveValue(text);
+  await page.reload();
+  await expect(page.locator("#developerMode")).toBeChecked();
+  await page.close();
+});

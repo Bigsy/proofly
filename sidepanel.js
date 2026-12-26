@@ -8,6 +8,7 @@ import {
   applyCorrections, candidateWord, countAppliedCorrections, createMatcher,
   filterCorrections, isEligible,
 } from "./lib/dictionary.js";
+import { developerView } from "./lib/developer-mode.js";
 import { addWord, loadDictionary, onDictionaryChanged } from "./lib/dictionary-store.js";
 import {
   disableHarperRule, loadProofingSettings, onProofingSettingsChanged, saveProofingSettings,
@@ -51,6 +52,7 @@ const els = {
   undoBtn: $("undoBtn"),
   redoBtn: $("redoBtn"),
   proofingDialect: $("proofingDialect"),
+  developerMode: $("developerMode"),
   manageDictBtn: $("manageDictBtn"),
   empty: $("empty"),
   results: $("results"),
@@ -162,9 +164,14 @@ async function runProofread() {
     isSnapshotCurrent: () => req.isCurrent() && els.editor.value === text,
   });
   try {
-    const corrections = await batch.lint(text);
+    const view = els.developerMode.checked ? developerView(text) : null;
+    if (view && !view.text.trim()) {
+      setStatus("ok", "Ready");
+      return renderResult(text, { corrections: [] });
+    }
+    const corrections = await batch.lint(view?.text ?? text);
     if (!batch.isCurrent() || corrections == null) return;
-    renderResult(text, { corrections });
+    renderResult(text, { corrections: view ? corrections.filter(view.allows) : corrections });
   } finally {
     req.release();
   }
@@ -403,14 +410,9 @@ function resetResultState() {
   harper.invalidate();
   cancelPendingProofread(); // …and cancel the one the debounce hasn't started
   currentText = "";
-  currentRawCorrections = [];
-  currentCorrections = [];
-  currentCorrected = null;
   temporaryIgnores = { text: "", markers: [] };
-  els.applyBtn.disabled = true;
+  clearProofingResults();
   els.results.hidden = true;
-  render.clearBackdrop();
-  render.hidePopup();
   hideToast(); // its "Undo" maps to an edit of the note we're leaving
   setStatus("ok", "Ready");
 }
@@ -531,7 +533,6 @@ function cancelPendingProofread() {
 els.editor.addEventListener("input", () => {
   updateCharCount();
   trackTemporaryIgnores(els.editor.value);
-  render.hidePopup();
   hideToast(); // an edit means the toast's "Undo" no longer maps to one action
   // Text changed: invalidate the in-flight proofread NOW, not when the next
   // run starts — the seq bump makes a stale render impossible, the abort
@@ -543,11 +544,7 @@ els.editor.addEventListener("input", () => {
   // squiggles, and the Apply-all action — its corrected text refers to text
   // that no longer exists in the editor. Raw corrections too, so a dictionary
   // change in the stale window can't re-render them.
-  currentRawCorrections = [];
-  currentCorrections = [];
-  currentCorrected = null;
-  els.applyBtn.disabled = true;
-  render.clearBackdrop();
+  clearProofingResults();
   refreshUndoButtons();
   scheduleAuto();
   router.scheduleSave(); // debounced auto-save of the open note (no-op in the library)
@@ -622,10 +619,54 @@ els.proofingDialect.addEventListener("change", () => {
   saveProofingSettings({ dialect: els.proofingDialect.value }).catch(() => {});
 });
 
+// A browser-local preference for the notes editor, independent of website
+// levels. Drop old actions immediately when switching into Developer mode.
+const NOTES_DEVELOPER_MODE = "notesDeveloperMode";
+function clearProofingResults() {
+  render.hidePopup();
+  render.clearBackdrop();
+  currentRawCorrections = [];
+  currentCorrections = [];
+  currentCorrected = null;
+  els.applyBtn.disabled = true;
+}
+
+function refreshNoteProofing() {
+  if (els.editorView.hidden) return;
+  cancelPendingProofread();
+  clearProofingResults();
+  els.results.hidden = true;
+  runProofread();
+}
+
+els.developerMode.addEventListener("change", async () => {
+  refreshNoteProofing();
+  els.developerMode.disabled = true;
+  try {
+    await chrome.storage.local.set({ [NOTES_DEVELOPER_MODE]: els.developerMode.checked });
+  } catch {
+    els.developerMode.checked = !els.developerMode.checked;
+    refreshNoteProofing();
+    setStatus("error", "Couldn’t save Developer mode.");
+  } finally {
+    els.developerMode.disabled = false;
+  }
+});
+
 // ---------- init ----------
 (async function init() {
   updateCharCount();
   refreshUndoButtons();
+  const prefs = await globalThis.chrome?.storage?.local?.get(NOTES_DEVELOPER_MODE).catch(() => ({}));
+  els.developerMode.checked = prefs?.[NOTES_DEVELOPER_MODE] === true;
+  els.developerMode.disabled = false;
+  globalThis.chrome?.storage?.onChanged?.addListener((changes, area) => {
+    if (area !== "local" || !changes[NOTES_DEVELOPER_MODE]) return;
+    const enabled = changes[NOTES_DEVELOPER_MODE].newValue === true;
+    if (enabled === els.developerMode.checked) return;
+    els.developerMode.checked = enabled;
+    refreshNoteProofing();
+  });
   els.proofingDialect.value = (await loadProofingSettings()).dialect;
   onProofingSettingsChanged(({ dialect }) => {
     render.hidePopup(); // Old popup indices must not address the refreshed result.
