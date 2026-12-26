@@ -38,6 +38,7 @@
           <div id="trashList"></div>
           <div role="status" id="trashStatus"></div>
         </details>
+        <p id="pinError" role="alert" hidden>Couldn’t update the pin. Try again.</p>
         <p id="docEmpty" class="placeholder" hidden></p>
         <div id="docList" class="doc-list"></div>
         <footer id="apiSetup" class="library__api-setup" aria-label="Chrome AI setup"></footer>
@@ -49,6 +50,9 @@
           <div class="editor-head">
             <label for="editor">Editor</label>
             <div class="editor-head__tools">
+              <button id="findBtn" class="btn btn--icon" title="Find and replace (Ctrl/⌘ F)" aria-label="Find and replace" aria-expanded="false" aria-controls="findBar">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+              </button>
               <!-- Inline SVGs (Material undo/redo): arrow glyphs like ↶/↩ render
                    as clipped hooks or emoji depending on the platform font. -->
               <button id="undoBtn" class="btn btn--icon" title="Undo (⌘Z)" aria-label="Undo" disabled>
@@ -60,7 +64,25 @@
               <span id="charCount" class="muted">0 chars</span>
             </div>
           </div>
+          <div id="findBar" role="search" aria-label="Find and replace in this note" hidden>
+            <div class="find-row">
+              <input id="findText" type="text" autocomplete="off" spellcheck="false" placeholder="Find in note" aria-label="Find in note" />
+              <span id="findCount" role="status"></span>
+              <button id="findCase" class="btn" aria-label="Match case" title="Match case" aria-pressed="false">Aa</button>
+              <button id="findPrev" class="btn" aria-label="Previous match" title="Previous match (Shift+Enter)">↑</button>
+              <button id="findNext" class="btn" aria-label="Next match" title="Next match (Enter)">↓</button>
+              <button id="findClose" class="btn" aria-label="Close find" title="Close (Esc)">×</button>
+            </div>
+            <div class="find-row">
+              <input id="replaceText" type="text" autocomplete="off" spellcheck="false" placeholder="Replace with" aria-label="Replace with" />
+              <button id="replaceOne" class="btn">Replace</button>
+              <button id="replaceAll" class="btn btn--primary">Replace all</button>
+            </div>
+          </div>
           <div class="editor-wrap">
+            <div id="findBackdrop" class="backdrop" aria-hidden="true" hidden>
+              <div id="findHighlights" class="highlights"></div>
+            </div>
             <div id="backdrop" class="backdrop" aria-hidden="true">
               <div id="highlights" class="highlights"></div>
             </div>

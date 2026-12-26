@@ -16,7 +16,7 @@ import {
   disableHarperRule, loadProofingSettings, onProofingSettingsChanged, saveProofingSettings,
 } from "./lib/proofing-settings-store.js";
 import {
-  deleteNote, getNote, listIndex, listNotes, loadTrash, newId, removeFromTrash, saveNote, setTrashEnabled,
+  deleteNote, getNote, listIndex, listNotes, loadTrash, newId, removeFromTrash, saveNote, setNotePinned, setTrashEnabled,
 } from "./lib/notes-store.js";
 import { runSync } from "./lib/full-sync.js";
 import { initTrash } from "./ui/trash.js";
@@ -24,6 +24,7 @@ import { createHarperCoordinator } from "./lib/harper-coordinator.js";
 import { clearSyncDiagnostic, recordSyncError } from "./lib/sync-diagnostics.js";
 import { createSupersedeSlot } from "./lib/supersede.js";
 import { initRewrite } from "./rewrite.js";
+import { initFindReplace } from "./ui/find-replace.js";
 import { initLibrary } from "./ui/library.js";
 import { initNotesRouter } from "./ui/notes-router.js";
 import { initRender } from "./ui/render.js";
@@ -41,6 +42,7 @@ const els = {
   docList: $("docList"),
   docSearch: $("docSearch"),
   docEmpty: $("docEmpty"),
+  pinError: $("pinError"),
   apiSetup: $("apiSetup"),
   syncStatusLine: $("syncStatusLine"),
   newDocBtn: $("newDocBtn"),
@@ -407,6 +409,7 @@ renderLibraryApiSetup(els.apiSetup, { openUrl: openFlagUrl });
 // editor (then auto-save persists it), and an in-flight proofread would land
 // its squiggles on whatever doc is open by then.
 function resetResultState() {
+  findReplace.reset();
   supersede.invalidate();      // abort the in-flight proofread/rewrite…
   clearRewritePreview();
   els.saveError.hidden = true;
@@ -457,9 +460,20 @@ els.saveRetryBtn.addEventListener("click", async () => {
   els.saveRetryBtn.disabled = false;
 });
 
+const findReplace = initFindReplace({
+  els: {
+    editor: els.editor, view: els.editorView, toggle: $("findBtn"), bar: $("findBar"),
+    query: $("findText"), replacement: $("replaceText"), matchCase: $("findCase"),
+    count: $("findCount"), prev: $("findPrev"), next: $("findNext"), close: $("findClose"),
+    one: $("replaceOne"), all: $("replaceAll"), backdrop: $("findBackdrop"), highlights: $("findHighlights"),
+  },
+  replaceEditorText, showUndoToast, hidePopup: render.hidePopup,
+});
+
 const library = initLibrary({
   els,
   listNotes,
+  onPin: setNotePinned,
   onOpen: (id) => router.navigate(() => router.openNote(id)),
   onNew: () => router.navigate(router.startNewDoc),
   onDelete: async (id, expectedUpdatedAt) => {

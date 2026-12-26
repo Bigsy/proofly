@@ -191,3 +191,42 @@ describe("two-step delete", () => {
     expect($("docEmpty").textContent).toContain("No notes yet");
   });
 });
+
+describe("pinning", () => {
+  it("shows pinned notes first, keeps search flat, and returns unpinned notes to their groups", async () => {
+    await loadPage({ mock: createMockProofreader(), notes: [
+      { id: "a", body: "Old note", updatedAt: NOW - 4 * DAY },
+      { id: "b", body: "New note", updatedAt: NOW - HOUR },
+    ] });
+    docCards()[1].querySelector(".doc-card__pin").click();
+    await settle();
+    expect(inLibrary()).toBe(true);
+    expect(docTitles()).toEqual(["Old note", "New note"]);
+    expect(groupHeadings()).toEqual(["Pinned", "Today"]);
+    expect(document.activeElement.getAttribute("aria-label")).toBe("Unpin note");
+    $("docSearch").value = "note";
+    $("docSearch").dispatchEvent(new Event("input"));
+    expect(groupHeadings()).toEqual([]);
+    expect(docTitles()).toEqual(["Old note", "New note"]);
+    docCards()[0].querySelector(".doc-card__pin").click();
+    await settle();
+    expect(docTitles()).toEqual(["New note", "Old note"]);
+    $("docSearch").value = "";
+    $("docSearch").dispatchEvent(new Event("input"));
+    expect(groupHeadings()).toEqual(["Today", "Earlier"]);
+  });
+
+  it("leaves the card unpinned on a failed write and lets you retry", async () => {
+    await loadPage({ mock: createMockProofreader(), notes: [{ id: "a", body: "Keep" }] });
+    chrome.storage.local.set.mockRejectedValueOnce(new Error("failure"));
+    const pin = docCards()[0].querySelector(".doc-card__pin");
+    pin.click();
+    await settle();
+    expect($("pinError").hidden).toBe(false);
+    expect(pin.disabled).toBe(false);
+    pin.click();
+    await settle();
+    expect($("pinError").hidden).toBe(true);
+    expect(groupHeadings()).toEqual(["Pinned"]);
+  });
+});

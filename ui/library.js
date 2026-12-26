@@ -6,6 +6,7 @@
 // injected to avoid an import cycle back into the entry (sidepanel.js):
 //   els          — element map (docList, docSearch, docEmpty, newDocBtn)
 //   onOpen(id)   — open a note in the editor
+//   onPin(id, pinned) — persist a local pin and return the updated index
 //   onNew()      — start a new blank doc
 //   onDelete(id) — delete a note (the entry then re-renders the library)
 //   onExport(id) — download a note as .txt
@@ -15,9 +16,10 @@
 // sorted (updatedAt desc, id desc) by listIndex, and the search reads it as-is,
 // so what a search sees is always the on-disk state (Back flushes the save).
 
+import { ICON_PATHS, svgIcon } from "./icons.js";
 import { formatRelative, groupByRecency, matchingExcerpt, matchesQuery } from "../lib/notes.js";
 
-export function initLibrary({ els, listNotes, onOpen, onNew, onDelete, onExport }) {
+export function initLibrary({ els, listNotes, onPin, onOpen, onNew, onDelete, onExport }) {
   let currentIndex = []; // last index handed to render()
   let query = "";        // current search text
   let menuId = null;     // id of the card whose "…" menu is open (or null)
@@ -53,7 +55,7 @@ export function initLibrary({ els, listNotes, onOpen, onNew, onDelete, onExport 
   }
 
   // Re-render the list from `currentIndex`, applying the live search filter.
-  // While searching, grouping is bypassed (a flat, recency-sorted list).
+  // Keep pins first in both views, preserving recency within each group.
   function draw(matches, searching) {
     closeMenu();
     const list = els.docList;
@@ -68,9 +70,12 @@ export function initLibrary({ els, listNotes, onOpen, onNew, onDelete, onExport 
     }
     els.docEmpty.hidden = true;
 
+    const pinned = matches.filter((entry) => entry.pinned === true);
+    const rest = matches.filter((entry) => entry.pinned !== true);
     const groups = searching
-      ? [{ label: null, notes: matches }]
-      : groupByRecency(matches, Date.now());
+      ? [{ label: null, notes: [...pinned, ...rest] }]
+      : groupByRecency(rest, Date.now());
+    if (!searching && pinned.length) groups.unshift({ label: "Pinned", notes: pinned });
 
     for (const group of groups) {
       if (group.label) {
@@ -101,6 +106,31 @@ export function initLibrary({ els, listNotes, onOpen, onNew, onDelete, onExport 
       e.preventDefault(); // Space must open the note, not scroll the list
       onOpen(entry.id);
     });
+
+    const pin = document.createElement("button");
+    pin.type = "button";
+    pin.className = "btn btn--icon doc-card__pin";
+    const pinned = entry.pinned === true;
+    pin.title = pinned ? "Unpin note" : "Pin note";
+    pin.setAttribute("aria-label", pin.title);
+    pin.append(svgIcon(document, ICON_PATHS.pin));
+    pin.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      els.pinError.hidden = true;
+      pin.disabled = true;
+      try {
+        const index = await onPin(entry.id, !pinned);
+        currentIndex = index;
+        search();
+        const updated = [...els.docList.children].find((item) => item.dataset.id === entry.id);
+        updated?.querySelector(".doc-card__pin").focus();
+      } catch {
+        pin.disabled = false;
+        els.pinError.hidden = false;
+      }
+    });
+    card.classList.toggle("doc-card--pinned", pinned);
+    card.appendChild(pin);
 
     const menuBtn = document.createElement("button");
     menuBtn.className = "btn btn--icon doc-card__menu-btn";

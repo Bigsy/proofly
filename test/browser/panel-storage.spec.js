@@ -253,3 +253,60 @@ test("local replacement rules preview, round-trip through JSON and reject loops"
     .toEqual({ "customReplacement:teamwiki": "team wiki" });
   await page.close();
 });
+
+test("pinned notes and find and replace survive real edits and native undo", async () => {
+  const testInfo = test.info();
+  const page = await openPanel();
+  await page.setViewportSize({ width: 340, height: 650 });
+  const note = "Project plan\nMorning review.\n" + "Work through the list.\n".repeat(50) + "Evening review.";
+  const now = Date.now();
+  await seedNotes(page, [
+    { id: "work", body: note, createdAt: now - 1, updatedAt: now - 1 },
+    { id: "other", body: "Shopping list", createdAt: now, updatedAt: now },
+  ]);
+  await page.reload();
+  const card = page.locator('.doc-card[data-id="work"]');
+  await card.getByRole("button", { name: "Pin note" }).click();
+  await expect(page.locator(".group-heading").first()).toHaveText("Pinned");
+  await page.reload();
+  await expect(page.locator(".doc-card__title").first()).toHaveText("Project plan");
+  await page.screenshot({ path: testInfo.outputPath("pinned.png") });
+  await card.click();
+  const editor = page.locator("#editor");
+  await expect(editor).toHaveValue(note);
+  await editor.press("Control+f");
+  const query = page.getByRole("textbox", { name: "Find in note" });
+  await expect(query).toBeFocused();
+  await query.fill("review");
+  await expect(page.locator("#findCount")).toHaveText("1 of 2");
+  await query.press("Enter");
+  await expect(page.locator("#findCount")).toHaveText("2 of 2");
+  expect(await editor.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect(page.locator("#findHighlights .current")).toBeInViewport();
+  await page.locator("#replaceText").fill("meeting");
+  await page.screenshot({ path: testInfo.outputPath("find.png") });
+  await page.locator("#replaceOne").click();
+  await expect(editor).toHaveValue(note.replace("Evening review", "Evening meeting"));
+  await page.locator("#undoBtn").click();
+  await expect(editor).toHaveValue(note);
+  await page.locator("#replaceAll").click();
+  await expect(editor).toHaveValue(note.replaceAll("review", "meeting"));
+  await page.locator("#toastUndo").click();
+  await expect(editor).toHaveValue(note);
+  await query.fill("review");
+  await page.locator("#replaceAll").click();
+  await page.locator("#backBtn").click();
+  await expect(card.getByRole("button", { name: "Unpin note" })).toBeVisible();
+  await page.reload();
+  await card.click();
+  await expect(editor).toHaveValue(note.replaceAll("review", "meeting"));
+  await expect(page.locator("#findBar")).toBeHidden();
+  await editor.fill("Clear me");
+  await page.locator("#findBtn").click();
+  await query.fill("Clear me");
+  await page.locator("#replaceAll").click();
+  await expect(editor).toHaveValue("");
+  await page.locator("#toastUndo").click();
+  await expect(editor).toHaveValue("Clear me");
+  await page.close();
+});

@@ -15,6 +15,7 @@ import {
   newId,
   replaceAllNotes,
   saveNote,
+  setNotePinned,
 } from "../lib/notes-store.js";
 
 // A chrome.storage.local stub that records the order of mutating operations so
@@ -337,4 +338,22 @@ describe("local Trash and synced deletion", () => {
     expect(data.noteTrash).toBeUndefined();
     expect(await getNote("a")).toMatchObject({ body: "Keep" });
   });
+});
+
+it("pins only the local card and preserves pins during saves, imports and recovery", async () => {
+  const { data } = installLocal();
+  const note = await saveNote({ id: "a", body: "First" }, 10);
+  await setNotePinned("a", true);
+  expect(data["note:a"]).toEqual(note);
+  expect(data.noteIndex[0]).toMatchObject({ pinned: true, updatedAt: 10 });
+  await saveNote({ id: "a", body: "Updated" }, 20);
+  expect(data.noteIndex[0].pinned).toBe(true);
+  await mergeNotes([{ id: "a", body: "New", updatedAt: 30 }]);
+  expect(data.noteIndex[0].pinned).toBe(true);
+  await replaceAllNotes([{ id: "a", body: "From GitHub", updatedAt: 50 }]);
+  expect(data.noteIndex[0].pinned).toBe(true);
+  await deleteNote("a");
+  await expect(setNotePinned("a", true)).rejects.toThrow("unavailable");
+  await saveNote({ id: "a", body: "Back" }, 60);
+  expect(data.noteIndex[0]).not.toHaveProperty("pinned");
 });

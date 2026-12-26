@@ -54,6 +54,15 @@ is enabled.
   With no stored notes,
   Proofly skips the library and opens a blank editor. Notes live on-device in
   `chrome.storage.local` unless you enable optional GitHub sync.
+- **Pin notes** — click the pin on a Docs card to keep it above recent
+  notes and at the top of matching search results. Click again to unpin.
+  Pins stay in this browser and leave edit times unchanged.
+- **Find and replace** — in an open note, click the magnifying glass or
+  press ⌘F / Ctrl+F. A single line of selected text fills the search field.
+  Use Enter and Shift+Enter to move through matches, **Aa** to match case
+  and Esc to close. **Replace** changes one match. **Replace all** changes
+  every match in this note in one undoable edit. Leave the replacement
+  empty to delete matches. Both fields use literal text, including in code.
 - **Trash** — in Docs, open **Trash** and turn on **Keep deleted notes here
   for 30 days** to retain notes you delete in this browser. This is off by
   default. Restore creates a new note, which syncs like any other note.

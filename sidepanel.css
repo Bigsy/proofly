@@ -130,6 +130,7 @@ main {
 }
 .editor-head label { font-weight: 600; }
 .editor-head__tools { display: flex; align-items: center; gap: 8px; }
+.editor-head__tools .btn--icon { padding: 6px 9px; }
 /* Compact undo/redo icon buttons in the editor header. */
 .btn--icon {
   display: inline-flex;
@@ -737,7 +738,7 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 5px; font-si
 .doc-card:focus-visible { outline: none; border-color: var(--accent); }
 .doc-card__title {
   font-weight: 600;
-  padding-right: 26px; /* clear the "…" button */
+  padding-right: 61px; /* clear the pin and actions buttons */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -796,3 +797,55 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 5px; font-si
   color: #fff;
 }
 .doc-menu__delete--confirm:hover { background: var(--error); filter: brightness(1.1); }
+
+/* Pinned notes */
+.doc-card__pin {
+  position: absolute;
+  top: 5px;
+  right: 40px;
+  padding: 4px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.doc-card__pin svg { width: 16px; height: 16px; transform: rotate(35deg); }
+.doc-card__pin:hover, .doc-card--pinned .doc-card__pin { color: var(--accent); background: var(--panel-2); }
+.doc-card--pinned .doc-card__pin svg { fill: currentColor; }
+#pinError { color: var(--error); margin: 0; font-size: 12px; }
+
+/* Find and replace */
+#findBar {
+  padding: 8px;
+  margin-bottom: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12px;
+}
+.find-row { display: flex; align-items: center; gap: 5px; }
+.find-row + .find-row { margin-top: 6px; }
+.find-row input {
+  min-width: 0;
+  width: 0;
+  flex: 1;
+  padding: 6px 8px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+}
+.find-row input:focus { outline: 1px solid var(--accent); }
+.find-row .btn { white-space: nowrap; padding: 5px 8px; border-radius: 6px; }
+.find-row:first-child .btn { padding: 4px 6px; font-size: 14px; min-width: 26px; }
+#findCount { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 11px; }
+#findCount:empty { display: none; }
+#findCase[aria-pressed="true"], #findBtn[aria-expanded="true"] { color: white; background: var(--accent); }
+#findHighlights mark { color: transparent; background: rgb(250 204 21 / 30%); }
+#findHighlights mark.current { background: rgb(249 140 22 / 55%); outline: 1px solid #f59e0b; }
+@media (max-width: 350px) {
+  .find-row { gap: 3px; }
+  .find-row:first-child .btn { padding: 4px; min-width: 22px; }
+  .editor-head__tools { gap: 4px; }
+}

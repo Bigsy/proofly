@@ -21,7 +21,7 @@ servers.
 
 Proofly stores the following data in Chrome extension storage:
 
-- Notes you create in the Docs library. Optional Trash is off by default.
+- Notes you create in the Docs library. Pins stay in this browser profile. Optional Trash is off by default.
   When enabled, it keeps a local copy of notes you delete in this browser.
   Copies expire after 30 days and are removed when the side panel or Trash
   next opens. You can erase them sooner. Trash is excluded from sync and
